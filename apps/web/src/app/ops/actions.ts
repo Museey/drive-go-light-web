@@ -4,8 +4,11 @@ import { revalidatePath } from 'next/cache';
 import {
   appUrl, newSetupToken, opsSetupUrl, requireOperator, shopSetupUrl,
 } from '@/lib/ops-auth';
+import { lineConfigured, pushLine } from '@/lib/line';
+import { lineApprovedText, lineRejectedText } from '@/lib/signup-core';
 import {
-  addOperator, approveRenewalRequest, decideRequest, issueOwnerReset, openShop, recordRenewal,
+  addOperator, approveRenewalRequest, decideRequest, getRequestLine, issueOwnerReset,
+  markRequestNotified, openShop, recordRenewal, type RequestLine,
   rejectRenewalRequest, setMaxUsers, setOperatorActive,
 } from '@/lib/ops-console';
 import type { FormResult } from '@/lib/mutate';
@@ -158,11 +161,44 @@ export async function toggleOperatorAction(operatorId: string, active: boolean):
   revalidatePath('/ops/operators');
 }
 
+/** ผลการตัดสินใบสมัคร — ลิงก์ตั้งรหัสผ่าน (เมื่ออนุมัติ) และผลการส่งให้ผู้สมัครทาง LINE (044) */
+export interface RequestResult extends LinkResult {
+  /** ข้อความเดียวกับที่ส่งทาง LINE — ส่งไม่ได้ก็ให้ทีมคัดลอกไปส่งเอง */
+  message?: string;
+  /** 'sent' ส่ง LINE แล้ว · อย่างอื่นคือเหตุที่ต้องส่งเอง */
+  line?: 'sent' | 'unlinked' | 'unconfigured' | 'failed';
+  lineError?: string;
+}
+
+/**
+ * ส่งข้อความหาผู้สมัครทาง LINE แล้วจดผลไว้ที่ใบสมัคร
+ *
+ * **ส่งไม่ได้ไม่ถือว่างานล้ม** — ตอนที่เรียกตัวนี้ อู่ถูกเปิด (หรือใบถูกปฏิเสธ) ไปแล้วและย้อนไม่ได้
+ * ลิงก์กับข้อความยังอยู่บนจอให้ทีมส่งเอง จึงไม่โยนออกไปไม่ว่ากรณีใด
+ */
+async function notifyApplicant(
+  s: Awaited<ReturnType<typeof requireOperator>>, id: string, line: RequestLine | null, message: string,
+): Promise<Pick<RequestResult, 'line' | 'lineError'>> {
+  try {
+    if (!line?.lineUserId) return { line: 'unlinked' };
+    if (!lineConfigured()) {
+      await markRequestNotified(s, id, 'ยังไม่ได้ตั้งค่า LINE บนเซิร์ฟเวอร์');
+      return { line: 'unconfigured' };
+    }
+    const err = await pushLine(line.lineUserId, message);
+    await markRequestNotified(s, id, err);
+    return err ? { line: 'failed', lineError: err } : { line: 'sent' };
+  } catch (err) {
+    return { line: 'failed', lineError: err instanceof Error ? err.message : String(err) };
+  }
+}
+
 /**
  * อนุมัติหรือปฏิเสธคำขอที่แนบสลิป — ฐานข้อมูลล็อกแถวและตรวจสถานะเอง กดซ้ำสองคนพร้อมกันได้อู่เดียว
  * อนุมัติต้องติ๊กว่าตรวจยอดในบัญชีธนาคารแล้ว · ลิงก์ตั้งรหัสผ่านแสดงครั้งเดียวแบบเดียวกับเปิดอู่ใหม่
+ * ผู้สมัครที่ส่งรหัสใบสมัครเข้า LINE ไว้ จะได้ผลทางแชตนั้นด้วย (044)
  */
-export async function decideRequestAction(_prev: LinkResult, fd: FormData): Promise<LinkResult> {
+export async function decideRequestAction(_prev: RequestResult, fd: FormData): Promise<RequestResult> {
   const s = await requireOperator();
   const id = str(fd, 'id');
   const approve = str(fd, 'decision') === 'approve';
@@ -176,20 +212,57 @@ export async function decideRequestAction(_prev: LinkResult, fd: FormData): Prom
     } catch (err) {
       return { error: err instanceof Error ? err.message : 'ปฏิเสธไม่สำเร็จ' };
     }
+    const line = await getRequestLine(s, id).catch(() => null);
+    const message = lineRejectedText({ shop: line?.shopName ?? '', reason, code: line?.code ?? null });
+    const sent = await notifyApplicant(s, id, line, message);
     revalidatePath('/ops/requests');
-    return { ok: true };
+    return { ok: true, message, ...sent };
   }
 
   if (fd.get('checked') !== 'on') {
     return { error: 'ติ๊กยืนยันว่าตรวจยอดเข้าบัญชีธนาคารแล้วก่อน — สลิปอย่างเดียวปลอมได้', field: 'checked' };
   }
   const t = newSetupToken();
+  let ownerEmail: string | undefined;
   try {
     const r = await decideRequest(s, id, { approve: true, tokenHash: t.hash, expiresAt: t.expiresAt });
-    revalidatePath('/ops/requests');
-    revalidatePath('/ops');
-    return { ok: true, link: shopSetupUrl(appUrl(), t.token), email: r?.ownerEmail };
+    ownerEmail = r?.ownerEmail;
   } catch (err) {
     return { error: err instanceof Error ? err.message : 'อนุมัติไม่สำเร็จ' };
   }
+  /* จากตรงนี้อู่เปิดแล้ว — อะไรล้มต่อจากนี้ต้องยังคืนลิงก์ให้ทีม ไม่งั้นลิงก์ที่แสดงได้ครั้งเดียวหายไปเลย */
+  const link = shopSetupUrl(appUrl(), t.token);
+  const line = await getRequestLine(s, id).catch(() => null);
+  const message = lineApprovedText({
+    shop: line?.shopName ?? '', email: ownerEmail ?? line?.ownerEmail ?? '', link, code: line?.code ?? null,
+  });
+  const sent = await notifyApplicant(s, id, line, message);
+  revalidatePath('/ops/requests');
+  revalidatePath('/ops');
+  return { ok: true, link, email: ownerEmail, message, ...sent };
+}
+
+/**
+ * ส่งลิงก์ตั้งรหัสผ่านทาง LINE อีกรอบ — สำหรับใบที่อนุมัติแล้ว
+ * ใช้เมื่อผู้สมัครส่งรหัสเข้า LINE หลังทีมอนุมัติไปแล้ว หรือรอบแรกส่งไม่ผ่าน
+ * ลิงก์เดิมดูย้อนหลังไม่ได้ จึงออกลิงก์ใหม่ (ลิงก์เก่าที่ยังไม่ใช้ถูกยกเลิก — กลไกเดียวกับ "ออกลิงก์ใหม่" ที่หน้าอู่)
+ */
+export async function resendRequestLinkAction(_prev: RequestResult, fd: FormData): Promise<RequestResult> {
+  const s = await requireOperator();
+  const id = str(fd, 'id');
+  const line = id ? await getRequestLine(s, id) : null;
+  if (!line || line.status !== 'approved' || !line.tenantId) return { error: 'ไม่พบใบสมัครที่อนุมัติแล้ว' };
+
+  const t = newSetupToken();
+  let email: string;
+  try {
+    email = await issueOwnerReset(s, line.tenantId, t.hash, t.expiresAt);
+  } catch (err) {
+    return { error: err instanceof Error ? err.message : 'ออกลิงก์ไม่สำเร็จ' };
+  }
+  const link = shopSetupUrl(appUrl(), t.token);
+  const message = lineApprovedText({ shop: line.shopName, email, link, code: line.code });
+  const sent = await notifyApplicant(s, id, line, message);
+  revalidatePath(`/ops/requests/${id}`);
+  return { ok: true, link, email, message, ...sent };
 }

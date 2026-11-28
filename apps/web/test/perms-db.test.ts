@@ -89,7 +89,10 @@ describe('ทุกเส้นทางที่ส่งข้อมูลอ�
                       '/ops/logout/route.ts',
                       /* รูปสลิปของคำขอสมัคร — ไม่ใช่ข้อมูลของอู่ใด (อู่ยังไม่ถูกเปิด) และเปิดได้เฉพาะ
                          ผู้ให้บริการ ซึ่งไม่มีสิทธิ์แบบอู่ให้ตรวจ · กันด้วย requireOperator + session ในฐาน */
-                      '/ops/requests/[id]/file/[which]/route.ts'];
+                      '/ops/requests/[id]/file/[which]/route.ts',
+                      /* เว็บฮุกของ LINE (044) — รับอย่างเดียว ตอบแค่ ok ไม่ส่งข้อมูลของอู่ใดออก
+                         ไม่มีผู้ใช้ล็อกอินให้ตรวจสิทธิ์ · กันด้วยลายเซ็นของ LINE (signup-line.test.ts) */
+                      '/api/line/webhook/route.ts'];
       if (EXEMPT.includes(rel(p))) continue;
       if (!/require(Export|Cost)\(/.test(src)) missing.push(rel(p));
     }

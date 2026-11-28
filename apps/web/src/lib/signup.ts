@@ -1,7 +1,8 @@
 import 'server-only';
+import { randomBytes } from 'node:crypto';
 import { withoutTenant } from './db';
 import type { PicMime } from './pics-core';
-import type { SignupValue } from './signup-core';
+import { signupCodeFrom, type SignupValue } from './signup-core';
 
 export interface Attached {
   mime: PicMime;
@@ -14,7 +15,7 @@ export interface Attached {
  */
 export async function submitSignup(
   v: SignupValue, slip: Attached, whtCert: Attached | null, ip: string | null,
-): Promise<string> {
+): Promise<{ id: string; code: string }> {
   const payload = {
     ctype: v.ctype,
     vat_registered: v.vatRegistered,
@@ -34,12 +35,37 @@ export async function submitSignup(
     amount_paid: v.amountPaid.toFixed(2),
     paid_at: v.paidAt,
   };
+  /* รหัสใบสมัครสุ่มที่นี่ (044) — ชนกับใบอื่น (ดัชนี unique) ก็สุ่มใหม่ โอกาสชนหนึ่งในล้านล้าน
+     วนไว้กันกรณีเดียวที่เป็นไปได้จริงคือตัวสุ่มของเครื่องพัง ซึ่งรอบที่สามก็ยังชนและควรล้มให้เห็น */
+  for (let attempt = 0; ; attempt++) {
+    const code = signupCodeFrom(randomBytes(8));
+    try {
+      const id = await withoutTenant(async (c) => {
+        const { rows } = await c.query(
+          `select ops.submit_signup($1, $2, $3, $4, $5, $6, $7) as id`,
+          [JSON.stringify({ ...payload, code }), v.amountDue.toFixed(2), slip.mime, slip.bytes,
+           whtCert?.mime ?? null, whtCert?.bytes ?? null, ip],
+        );
+        return rows[0].id as string;
+      });
+      return { id, code };
+    } catch (err) {
+      const dup = err && typeof err === 'object' && 'code' in err && err.code === '23505'
+        && 'constraint' in err && err.constraint === 'payment_requests_code';
+      if (!dup || attempt >= 2) throw err;
+    }
+  }
+}
+
+/**
+ * ผูก userId ของ LINE เข้ากับรหัสใบสมัคร — เว็บฮุกเรียกหลังตรวจลายเซ็นแล้ว
+ * null = ไม่พบรหัส · ใบถูกปฏิเสธ · หรือรหัสถูกผูกกับ LINE อื่นไปแล้ว (ฐานข้อมูลไม่บอกว่ากรณีไหน)
+ */
+export async function linkSignupLine(
+  code: string, lineUserId: string,
+): Promise<{ shopName: string; status: string } | null> {
   return withoutTenant(async (c) => {
-    const { rows } = await c.query(
-      `select ops.submit_signup($1, $2, $3, $4, $5, $6, $7) as id`,
-      [JSON.stringify(payload), v.amountDue.toFixed(2), slip.mime, slip.bytes,
-       whtCert?.mime ?? null, whtCert?.bytes ?? null, ip],
-    );
-    return rows[0].id as string;
+    const { rows } = await c.query(`select * from ops.link_signup_line($1, $2)`, [code, lineUserId]);
+    return rows[0] ? { shopName: String(rows[0].shop_name ?? ''), status: String(rows[0].status) } : null;
   });
 }

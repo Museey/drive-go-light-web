@@ -7,8 +7,11 @@ export const VENDOR = {
   addr: 'เลขที่ 66 ซอยแสมดำ 13 แขวงแสมดำ เขตบางขุนเทียน กรุงเทพมหานคร 10150',
   tel: '082-108-7000',
   telHref: 'tel:0821087000',
-  line: 'https://lin.ee/tV7nV8x',
-  lineId: '@667zkbhu',
+  /* บัญชีเดียวกันทั้งลิงก์และไอดี — เดิมลิงก์ (lin.ee/tV7nV8x) ไป @drivego แต่ไอดีที่แสดงเป็น @667zkbhu
+     ซึ่งเป็นอีกบัญชี คนที่พิมพ์ไอดีค้นเองไปคนละที่กับคนที่กดลิงก์ (29 พ.ย. 2569)
+     เว็บฮุกของใบสมัคร (/api/line/webhook) ผูกกับบัญชีนี้ — เปลี่ยนที่นี่ต้องย้าย Messaging API ด้วย */
+  line: 'https://line.me/R/ti/p/@drivego',
+  lineId: '@drivego',
   email: 'sales@drivegox.com',
   bank: 'ธนาคารกสิกรไทย',
   bankAccountName: 'บจก. ไดร์ฟบิซ เมคคาไลซ์ โซลูชั่น',

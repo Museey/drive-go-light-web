@@ -2,7 +2,8 @@ import Link from 'next/link';
 import { notFound } from 'next/navigation';
 import { requireOperator } from '@/lib/ops-auth';
 import { isUuid } from '@/lib/ids';
-import { getRequest } from '@/lib/ops-console';
+import { getRequest, getRequestLine } from '@/lib/ops-console';
+import { lineConfigured } from '@/lib/line';
 import { baht, thDate, thDateTime } from '@/lib/format';
 import { formatTaxId } from '@/lib/signup-core';
 import { OpsShell } from '../../ops-shell';
@@ -25,6 +26,8 @@ export default async function OpsRequestPage({ params }: { params: Promise<{ id:
   if (!isUuid(id)) notFound();
   const r = await getRequest(session, id);
   if (!r) notFound();
+  /* ทีละคิวรี ไม่ยิงพร้อมกัน — แต่ละตัวยืมสายเชื่อมต่อของตัวเอง (ดูเหตุ 502 วันที่ 28 พ.ย. 2569 ใน app/page.tsx) */
+  const line = await getRequestLine(session, id);
 
   const off = Math.abs(r.amountPaid - r.amountDue) >= 0.005;
   const branch = r.branchNo === null ? null : r.branchNo === '00000' ? 'สำนักงานใหญ่' : `สาขาที่ ${r.branchNo}`;
@@ -49,6 +52,13 @@ export default async function OpsRequestPage({ params }: { params: Promise<{ id:
                   {off ? <div style={{ color: 'var(--due)', fontSize: 12.5 }}>ไม่ตรงกับยอดที่ต้องโอน</div> : null}
                 </Row>
                 <Row k="เวลาที่โอน (ตามสลิป)">{thDateTime(r.paidAt)}</Row>
+                {/* ลูกค้าอ้างรหัสนี้ในแชต LINE — ใบที่ส่งก่อนมีรหัส (044) ไม่มีค่า */}
+                <Row k="รหัสใบสมัคร">
+                  {line?.code ? <span className="mono" data-testid="request-code">{line.code}</span> : '-'}
+                  <div className="subtle" style={{ fontSize: 12.5 }}>
+                    {line?.linkedAt ? `ผูก LINE แล้วเมื่อ ${thDateTime(line.linkedAt)}` : 'ยังไม่ได้ส่งรหัสเข้า LINE'}
+                  </div>
+                </Row>
               </tbody></table>
               {r.hasSlip ? (
                 <a href={`/ops/requests/${r.id}/file/slip`} target="_blank" rel="noopener">
@@ -71,6 +81,11 @@ export default async function OpsRequestPage({ params }: { params: Promise<{ id:
               {/* ตัวเดียวทั้งก่อนและหลังตัดสิน — อนุมัติแล้วหน้าโหลดข้อมูลใหม่เป็น "อนุมัติแล้ว"
                   ถ้าสลับไปเป็นอีกคอมโพเนนต์ กล่องลิงก์ตั้งรหัสผ่านที่ขึ้นได้ครั้งเดียวจะหายไปกับมัน */}
               <DecideForm id={r.id} shopName={r.shopName} amount={baht(r.amountPaid)} ownerEmail={r.ownerEmail}
+                          line={{
+                            configured: lineConfigured(), linked: !!line?.linkedAt,
+                            notifiedAt: line?.notifiedAt ? thDateTime(line.notifiedAt) : null,
+                            notifyError: line?.notifyError ?? null,
+                          }}
                           decided={r.status === 'pending' ? null : {
                             approved: r.status === 'approved', by: r.decidedBy ?? '-',
                             at: thDateTime(r.decidedAt), reason: r.rejectReason, tenantId: r.tenantId,

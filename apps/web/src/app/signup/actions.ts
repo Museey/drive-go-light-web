@@ -18,6 +18,8 @@ const OVERALL = new RateLimiter({ limit: 60, windowMs: 60 * 60_000, maxKeys: 1 }
 
 export interface SignupResult {
   ok?: boolean;
+  /** รหัสใบสมัคร (DGL-XXXXXXXX) — ผู้สมัครส่งเข้า LINE เพื่อรับลิงก์ตั้งรหัสผ่านทางแชต (044) */
+  code?: string;
   error?: string;
   /** ชื่อช่อง → ข้อความ — ชื่อเดียวกับที่ checkSignup() ใช้ */
   errors?: Record<string, string>;
@@ -59,8 +61,8 @@ export async function submitSignupAction(fd: FormData): Promise<SignupResult> {
   }
 
   try {
-    await submitSignup(check.value, slip as Attached, (cert as Attached | null), ip);
-    return { ok: true };
+    const sent = await submitSignup(check.value, slip as Attached, (cert as Attached | null), ip);
+    return { ok: true, code: sent.code };
   } catch (err) {
     /* P0001 = raise exception ของเราเอง (อีเมลซ้ำ · ใบรอตรวจเต็ม) — ข้อความเขียนไว้ให้ลูกค้าอ่านแล้ว */
     if (err && typeof err === 'object' && 'code' in err && err.code === 'P0001') {

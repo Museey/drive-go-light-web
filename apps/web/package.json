@@ -8,7 +8,8 @@
     "start": "next start",
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
-    "e2e": "playwright test"
+    "e2e": "playwright test",
+    "line-mock": "node e2e/line-mock.mjs"
   },
   "dependencies": {
     "@drivegolight/core": "0.1.0",

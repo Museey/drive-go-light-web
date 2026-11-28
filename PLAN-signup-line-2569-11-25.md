@@ -270,8 +270,8 @@ LINE Login — `/signup/line` → `access.line.me` (state + nonce ในคุ�
 | ขั้น | ได้อะไร | ต้องรอฝั่ง LINE ไหม |
 |---|---|---|
 | A. ✅ (25 พ.ย. 2569) ไมเกรชัน 038 + `/signup` พร้อมแนบสลิป (ไม่มีปุ่ม LINE) + หน้าคำขอรออนุมัติใน `/ops` | ทีมเลิกพิมพ์ซ้ำ เปิดอู่ + ลิขสิทธิ์ได้ในคลิกเดียว | ไม่ |
-| B. ไมเกรชัน 039 + webhook + เชื่อม LINE ทีมงาน + แจ้งเตือน + อนุมัติ/ปฏิเสธใน LINE | ทีมกดจากมือถือได้ | ต้อง (Messaging API) |
-| C. LINE Login บน `/signup` + ส่งผลให้ลูกค้าทาง LINE อัตโนมัติ | ลูกค้าได้ลิงก์เองโดยทีมไม่ต้องส่ง | ต้อง (LINE Login) |
+| B. webhook + เชื่อม LINE ทีมงาน + แจ้งเตือน + อนุมัติ/ปฏิเสธใน LINE — **ยังไม่ได้ทำ** (ดู "ขั้น C ทำแล้วอีกทาง") | ทีมกดจากมือถือได้ | ต้อง (Messaging API) |
+| C. ✅ ทำแล้วอีกทาง (29 พ.ย. 2569 · ไมเกรชัน 044) · เดิม: LINE Login บน `/signup` + ส่งผลให้ลูกค้าทาง LINE อัตโนมัติ | ลูกค้าได้ลิงก์เองโดยทีมไม่ต้องส่ง | ต้อง (Messaging API อย่างเดียว) |
 | D. ✅ ทำแล้วอีกทาง (039 + 043 — ดูข้อ 6) · เดิม: หน้า `/license` เป็นแจ้งชำระ + ถอนสิทธิ์บันทึกเอง | อู่เดิมต่ออายุผ่านทางเดียวกัน | ไม่ — **รอผู้ใช้ยืนยัน** |
 
 ### ขั้น A ทำแล้ว — สิ่งที่ต่างจากแผน
@@ -282,7 +282,32 @@ LINE Login — `/signup/line` → `access.line.me` (state + nonce ในคุ�
   ปฏิเสธพร้อมเหตุผล · ฟอร์มเปล่าชี้ 20 ช่อง · จอ 375px ไม่มีเลื่อนแนวนอน
 - **ยังไม่มี e2e** ของหน้าสมัคร — เทสต์ฐานข้อมูล (signup-db) และตัวตรวจฟอร์ม (signup-core · billing) ครอบแล้ว
 
+### ขั้น C ทำแล้วอีกทาง (29 พ.ย. 2569) — รหัสใบสมัครแทน LINE Login
+ยกวิธีของทีม (zip 27 พ.ย. · `PLAN-signup-backend-2569-11-26.md`) มาใช้กับ `ops.payment_requests` ของเรา — ไมเกรชัน `044_signup_line.sql`
+
+1. ส่งใบสมัครแล้วหน้าจอแสดง **รหัสใบสมัคร** `DGL-XXXXXXXX` และปุ่ม "ส่งรหัสทาง LINE" (เปิดแชต @drivego พร้อมข้อความ)
+2. เว็บฮุก `/api/line/webhook` ตรวจลายเซ็น → `ops.link_signup_line` จำ userId คู่กับใบ (ผูกได้ครั้งเดียว) → ตอบรับในแชต
+3. ทีมอนุมัติหรือปฏิเสธใน `/ops/requests` → ระบบส่งผลหา userId นั้น · ส่งไม่ได้ → ลิงก์กับข้อความอยู่บนจอให้คัดลอกส่งเอง
+4. ลูกค้าส่งรหัสมาหลังอนุมัติ → หน้าใบสมัครมีปุ่ม "ออกลิงก์ใหม่และส่งทาง LINE"
+
+ที่ต่างจากแผนเดิมและจากงานของทีม
+- **ไม่มี LINE Login channel** — ใช้ Messaging API ตัวเดียว · ค่าลับเหลือสองตัว (`LINE_CHANNEL_SECRET` · `LINE_CHANNEL_ACCESS_TOKEN`)
+- เว็บฮุกอยู่ที่ `/api/line/webhook` (ตามทีม) ไม่ใช่ `/line/webhook` ในข้อ 5 และ 9
+- บัญชี LINE คือ **@drivego** (ไอดีพื้นฐาน @791envae) — `VENDOR.lineId` เดิมเขียน @667zkbhu ซึ่งเป็นอีกบัญชี ขณะที่ลิงก์ไป @drivego อยู่แล้ว แก้ให้ตรงกัน
+- แจ้งปฏิเสธทาง LINE ด้วย (งานของทีมยังไม่ได้ทำส่วนนี้) · userId ของ LINE ถูกล้างพร้อมรูปสลิปเมื่อครบ 90 วัน
+- **ขั้น B ยังไม่ได้ทำ** — ไม่มีการแจ้งเตือนเข้า LINE ของทีมงาน และอนุมัติจากใน LINE ไม่ได้ ทีมยังต้องเปิด `/ops/requests`
+- ราคาและแพ็กเกจในข้อความ LINE ไม่ได้ยกของทีมมา (ทีมใช้ Light Plus 4,000 · ของเรายัง 3,600 ตาม `PRICE`) — รอผู้ใช้ตัดสิน
+- เทสต์: `test/signup-line.test.ts` · `test/signup-db.test.ts` (ส่วน 044) · `e2e/signup.spec.ts` (+ `e2e/line-mock.mjs`)
+
 ## 9. ที่ต้องทำฝั่ง LINE (บัญชีของทีม — Claude ทำแทนไม่ได้)
+
+> **29 พ.ย. 2569 — ใช้รายการนี้แทนข้อ 1–5 ด้านล่าง** (ไม่ต้องสร้าง LINE Login channel แล้ว)
+> 1. `manager.line.biz` → บัญชี @drivego → ตั้งค่า → Messaging API → Enable · เลือก provider ของบริษัทเอง (**เปลี่ยนทีหลังไม่ได้**)
+> 2. `developers.line.biz/console` → channel นั้น → Basic settings → คัดลอก **Channel secret** · แท็บ Messaging API → ออก **Channel access token (long-lived)**
+> 3. Render → Environment → ตั้ง `LINE_CHANNEL_SECRET` และ `LINE_CHANNEL_ACCESS_TOKEN`
+> 4. หลังโค้ดขึ้นเครื่องจริง: Webhook URL = `https://app.drivegolight.com/api/line/webhook` → Verify → เปิด Use webhook
+> 5. OA Manager → ตั้งค่าการตอบกลับ → Webhook เปิด · แชตเปิด · ปิดข้อความตอบกลับอัตโนมัติ (ไม่งั้นลูกค้าได้สองข้อความ)
+
 
 1. LINE Developers → provider ที่ @667zkbhu อยู่ → เปิด **Messaging API** → เอา Channel secret + Channel access token (long-lived)
 2. provider เดียวกัน → สร้าง **LINE Login channel** · Callback URL `https://app.drivegolight.com/signup/line/callback` · ผูก OA ไว้ที่ "Linked LINE Official Account"
