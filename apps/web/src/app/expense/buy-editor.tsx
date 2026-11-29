@@ -253,7 +253,7 @@ export function BuyEditor({ initial, vatRate, mode, docNo, returnTo, docNoPrevie
     setVendorQuery(''); clearVendors();
     setDoc((d) => ({
       ...d, partyId: v.id, partyName: v.name, partyTaxId: v.taxId, partyTel: v.tel, partyAddrText: v.addrText,
-      creditDays: d.creditDays || v.creditDays,
+      partyType: v.type, creditDays: d.creditDays || v.creditDays,
     }));
   };
 
@@ -372,6 +372,24 @@ export function BuyEditor({ initial, vatRate, mode, docNo, returnTo, docNoPrevie
               <div className="field"><label>เลขประจำตัวผู้เสียภาษี</label>
                 <input className="in mono" inputMode="numeric" value={doc.partyTaxId} onChange={(e) => set('partyTaxId', e.target.value)} /></div>
             </div>
+            {!isPurchase ? (
+              /* ตัดสินว่าภาษีที่หักไว้ไปอยู่ ภ.ง.ด.3 หรือ ภ.ง.ด.53 (tax-core.ts) — ใบซื้อไม่มีหัก ณ ที่จ่าย จึงไม่ถาม */
+              <div className="field" style={{ marginTop: 10 }}>
+                <label>ผู้รับเงินเป็น</label>
+                <div className="tiles" role="radiogroup" aria-label="ผู้รับเงินเป็น">
+                  <label className="tile radio">
+                    <input type="radio" name="partyType" value="person" checked={doc.partyType === 'person'}
+                           onChange={() => set('partyType', 'person')} />
+                    บุคคลธรรมดา (ภ.ง.ด.3)
+                  </label>
+                  <label className="tile radio">
+                    <input type="radio" name="partyType" value="company" checked={doc.partyType === 'company'}
+                           onChange={() => set('partyType', 'company')} />
+                    นิติบุคคล (ภ.ง.ด.53)
+                  </label>
+                </div>
+              </div>
+            ) : null}
             <div className="field" style={{ marginTop: 10 }}><label>ที่อยู่</label>
               <textarea className="in" value={doc.partyAddrText} placeholder="— แสดงอัตโนมัติเมื่อเลือกจากทะเบียน —" onChange={(e) => set('partyAddrText', e.target.value)} /></div>
             <div className="field" style={{ marginTop: 10 }}><label>เบอร์โทร</label>
