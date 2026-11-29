@@ -1,6 +1,6 @@
 import Link from 'next/link';
 import { can, hasSessionCookie, requireSession } from '@/lib/auth';
-import { canHomeReport } from '@/lib/perms';
+import { canCost, canHomeReport, HIDDEN_COST } from '@/lib/perms';
 import { Landing } from '@/components/landing';
 import { landingMetadata } from '@/components/landing-meta';
 import { Shell } from '@/components/shell';
@@ -75,6 +75,10 @@ export default async function HomePage({
   const seesFinance = can(session, 'finance');
   const seesStock = can(session, 'stock');
   const seesReport = canHomeReport(session);
+  /* ตัวเลขที่คิดจากต้นทุน (เงินจม · ประมาณการเงินที่ต้องสั่ง · มูลค่าล็อตใกล้หมดอายุ) ต้องซ่อนตามสิทธิ์ "เห็นต้นทุน"
+     เหมือนหน้าสินค้า — เดิม (ก่อน 29 พ.ย. 2569) หน้าแรกแสดงตัวเลขพวกนี้ให้ทุกคนที่เห็นรายงานสรุป */
+  const seesCost = canCost(session);
+  const costText = (v: number) => (seesCost ? baht(v) : HIDDEN_COST);
 
   /* การ์ด "เอกสารที่ออก" — ชนิดที่เลือกอยู่ใน ?dk= ค่าเริ่มต้นคือใบเสนอราคา
      เห็นเฉพาะชนิดของเมนูที่มีสิทธิ์เข้า · ชนิดที่ไม่มีสิทธิ์พิมพ์ใส่ URL เองก็ถอยไปตัวแรกที่มีสิทธิ์ */
@@ -87,7 +91,9 @@ export default async function HomePage({
      ไม่ได้ช้าลงจริง: ฐานข้อมูลมี CPU ไม่ถึงหนึ่งแกน คิวรีที่ยิงพร้อมกันแค่แย่งเวลากันเอง */
   const shop = await getShop();
   const summary = await getHomeSummary(sp.from, sp.to);
-  const tax = seesFinance ? await getTaxSummary() : null;
+  /* การ์ดภาษีเป็นรายงานสรุปเหมือนการ์ดอื่น — คนที่ถูกปิด "เห็นรายงานสรุปในหน้าแรก" ไม่เห็น
+     เดิม (ก่อน 29 พ.ย. 2569) จอกว้างยังแสดงการ์ดนี้ให้คนที่มีเมนูบัญชี เพราะผูกกับสิทธิ์เมนูอย่างเดียว */
+  const tax = seesReport && seesFinance ? await getTaxSummary() : null;
   /* รายการค้างทำ = ชื่อที่ขายไปแล้วแต่ยังไม่มีรหัสในทะเบียน (05.2) — หน้าแรกบอกแค่จำนวน */
   const pendingNames = seesStock ? await listPendingItems() : [];
   const issued = seesReport && docGroup
@@ -193,7 +199,7 @@ export default async function HomePage({
                        tone={pendingNames.length > 0 ? 'warn' : ''} />
               ) : null}
               <MStat k="dead" href={seesStock ? '/stock?flag=dead' : null} lbl="🗄 ค้างสต๊อก ≥ 6 เดือน"
-                     val={String(summary.deadCount)} unit="รายการ" sub={`เงินจม ${baht(summary.deadValue)}`}
+                     val={String(summary.deadCount)} unit="รายการ" sub={`เงินจม ${costText(summary.deadValue)}`}
                      tone={summary.deadCount > 0 ? 'warn' : ''} />
               {summary.expiringCount > 0 ? (
                 <MStat k="expiring" href={seesStock ? '/stock/expiry' : null} lbl="⌛ ของใกล้หมดอายุ"
@@ -339,7 +345,7 @@ export default async function HomePage({
               {summary.reorderCount} <small>รายการ</small>
             </div>
             <div className="row">
-              <span>ประมาณการเงินที่ต้องใช้</span><b>{baht(summary.reorderCost)}</b>
+              <span>ประมาณการเงินที่ต้องใช้</span><b>{costText(summary.reorderCost)}</b>
             </div>
             <div className="row"><span>สินค้าทั้งหมด</span><b>{summary.productCount.toLocaleString('en-US')}</b></div>
           </div>
@@ -434,7 +440,7 @@ export default async function HomePage({
                 {summary.expiredCount} ล็อต
               </b>
             </div>
-            <div className="row"><span>มูลค่าของที่เหลือในล็อตนั้น</span><b>{baht(summary.expiringValue)}</b></div>
+            <div className="row"><span>มูลค่าของที่เหลือในล็อตนั้น</span><b>{costText(summary.expiringValue)}</b></div>
           </div>
         </div>
         ) : null}
@@ -451,7 +457,7 @@ export default async function HomePage({
             <div className="big" style={{ color: summary.deadCount > 0 ? 'var(--warn)' : undefined }}>
               {summary.deadCount} <small>รายการ</small>
             </div>
-            <div className="row"><span>เงินจมในชั้นวาง</span><b>{baht(summary.deadValue)}</b></div>
+            <div className="row"><span>เงินจมในชั้นวาง</span><b>{costText(summary.deadValue)}</b></div>
           </div>
         </div>
 
@@ -487,7 +493,7 @@ export default async function HomePage({
                     </td>
                     <td className="num" style={{ color: 'var(--ink-3)' }}>{p.qtyMin.toLocaleString('en-US')}</td>
                     <td className="num">{p.need.toLocaleString('en-US')} {p.unit}</td>
-                    <td className="num">{baht(p.cost)}</td>
+                    <td className="num">{costText(p.cost)}</td>
                   </tr>
                 ))}
               </tbody>
