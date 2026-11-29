@@ -52,7 +52,7 @@ test('โอนสิทธิ์เจ้าของ: ต้องยืนย
   const name = `พนักงานรับสิทธิ์ ${code}`;
   const staffId = await addStaff(code, name);
   const ownerBefore = await db((c) => c.query(
-    `select id, name from users where role = 'owner' limit 1`)).then((r) => r.rows[0]);
+    `select id, name from users where role = 'owner' and tenant_id = current_tenant_id() limit 1`)).then((r) => r.rows[0]);
   try {
     await page.goto('/settings/users');
     await row(page, name).getByRole('button', { name: 'โอนสิทธิ์เจ้าของ' }).click();
@@ -67,7 +67,9 @@ test('โอนสิทธิ์เจ้าของ: ต้องยืนย
     await dialog.getByRole('button', { name: 'ยืนยันโอนสิทธิ์' }).click();
     await expect(dialog).toHaveCount(0);
 
-    const owners = await db((c) => c.query(`select id from users where role = 'owner'`));
+    /* เฉพาะอู่นี้ — ตัวเชื่อมต่อของเทสต์ข้าม RLS ได้ และ e2e/signup.spec.ts เปิดอู่ใหม่ (มีเจ้าของของตัวเอง) ในฐานเดียวกัน */
+    const owners = await db((c) => c.query(
+      `select id from users where role = 'owner' and tenant_id = current_tenant_id()`));
     expect(owners.rows.map((r) => r.id), 'เหลือเจ้าของคนเดียวคือคนใหม่').toEqual([staffId]);
   } finally {
     /* คืนตำแหน่งเจ้าของให้คนเดิมก่อนลบพนักงานทดสอบ ไม่งั้นอู่ไม่มีเจ้าของ */
