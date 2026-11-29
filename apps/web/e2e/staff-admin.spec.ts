@@ -18,8 +18,11 @@ async function db<T>(fn: (c: pg.Client) => Promise<T>): Promise<T> {
   const c = new pg.Client({ connectionString: process.env.DATABASE_URL });
   await c.connect();
   try {
-    const t = await c.query(`select tenant_id from users where role = 'owner' order by created_at limit 1`);
-    await c.query(`select set_config('app.tenant_id', $1, false)`, [t.rows[0].tenant_id]);
+    /* อู่แรกของฐาน (อู่ที่ dev-seed สร้าง และ makeSession() เข้าใช้) — หาจากตาราง tenants ไม่ใช่จากเจ้าของคนแรก
+       ระหว่างเทสต์โอนสิทธิ์ เจ้าของของอู่นี้คือพนักงานที่เพิ่งสร้าง "เจ้าของคนแรก" จึงกลายเป็นของอู่อื่น
+       ที่ e2e/signup.spec.ts เปิดไว้ แล้วคำถามถัดไปไปถามผิดอู่ */
+    const t = await c.query(`select id from tenants order by created_at limit 1`);
+    await c.query(`select set_config('app.tenant_id', $1, false)`, [t.rows[0].id]);
     return await fn(c);
   } finally { await c.end(); }
 }
