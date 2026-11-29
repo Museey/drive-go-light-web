@@ -35,6 +35,8 @@
         "LINE_API_BASE=http://127.0.0.1:3199",
         "LINE_CHANNEL_SECRET=e2e-secret",
         "LINE_CHANNEL_ID=e2e-channel",
+        "ANTHROPIC_API_KEY=e2e-key",
+        "ANTHROPIC_BASE_URL=http://127.0.0.1:3199",
         "npm",
         "run",
         "start:safe"

@@ -91,7 +91,10 @@ export default async function ProductPage({
           <header><h2>{isNew ? 'ข้อมูลสินค้า' : 'แก้ไขข้อมูลสินค้า'}</h2></header>
           <div className="body">
             {/* key = ใบบันทึกล่าสุด — เพิ่มสินค้าถัดไปติดกัน ฟอร์มต้องเริ่มใหม่ ไม่ค้างค่าของรายก่อน */}
-            <ProductForm key={`${id}:${sp.savedId ?? ''}`} product={product} categories={categories} suppliers={suppliers}
+            {/* ไม่มีสิทธิ์เห็นต้นทุน: ราคาซื้อล่าสุดไม่ถูกส่งถึงเบราว์เซอร์เลย ไม่ใช่แค่ซ่อนช่อง */}
+            <ProductForm key={`${id}:${sp.savedId ?? ''}`}
+                         product={product && !seeCost ? { ...product, lastCost: 0 } : product}
+                         seeCost={seeCost} categories={categories} suppliers={suppliers}
                          presetBarcode={isNew ? sp.barcode : undefined} returnTo={back} />
           </div>
         </div>

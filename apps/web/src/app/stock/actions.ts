@@ -10,6 +10,8 @@ import {
 import {
   createProductFromPending, ignorePendingItem, linkPendingToProduct, restoreIgnoredItems,
 } from '@/lib/pending';
+import { requireSession } from '@/lib/auth';
+import { canCost } from '@/lib/perms';
 import { deletePic, savePic } from '@/lib/pics';
 import {
   flag, friendlyDbError, keepValues, money, mutate, qty, str, type FormResult,
@@ -84,7 +86,9 @@ export async function saveProductAction(_prev: FormResult, fd: FormData): Promis
       suppliers: parseSuppliers(str(fd, 'suppliers')),
       unit: str(fd, 'unit'),
       categoryId,
-      lastCost: money(fd, 'lastCost'),
+      /* ไม่มีสิทธิ์เห็นต้นทุน: สินค้าเดิมไม่แตะราคาซื้อล่าสุด (ฟอร์มไม่ได้ส่งมา ค่าว่างจะกลายเป็น 0 แล้วทับของจริง)
+         สินค้าใหม่ยังกรอกได้ — ใส่ค่าใหม่ไม่ได้เปิดเผยอะไร */
+      lastCost: id && !canCost(await requireSession()) ? null : money(fd, 'lastCost'),
       costMethod: (['FIFO', 'AVG', 'FEFO'].includes(str(fd, 'costMethod')) ? str(fd, 'costMethod') : 'FEFO') as 'FIFO' | 'AVG' | 'FEFO',
       priceA: money(fd, 'priceA'),
       priceB: money(fd, 'priceB'),

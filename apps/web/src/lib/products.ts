@@ -301,7 +301,8 @@ export interface ProductInput {
   name: string;
   unit: string;
   categoryId: string | null;
-  lastCost: number;
+  /** null = ไม่แตะค่าเดิม (ผู้บันทึกไม่มีสิทธิ์เห็นต้นทุน) — สินค้าใหม่ถือเป็น 0 */
+  lastCost: number | null;
   /** วิธีคิดต้นทุนของสินค้านี้ FIFO / AVG / FEFO — ค่าเริ่มต้น FEFO */
   costMethod?: 'FIFO' | 'AVG' | 'FEFO';
   /** ระบบบาร์โค้ด — ไม่ส่ง = เดาจากเลข (validateBarcode) */
@@ -360,7 +361,7 @@ export async function saveProduct(input: ProductInput): Promise<string> {
       await ensureActivationRoomWith(c, input.id, input.active);
       await c.query(
         `update products set code=$2, oem=$3, name=$4, unit=$5, category_id=$6,
-                last_cost=$7, price_a=$8, price_b=$9, price_c=$10,
+                last_cost=coalesce($7, last_cost), price_a=$8, price_b=$9, price_c=$10,
                 qty_min=$11, qty_max=$12, active=$13, barcode=$14,
                 shelf_life_months=$15, cost_method=$16, barcode_type=$17
          where id=$1`,
@@ -381,7 +382,7 @@ export async function saveProduct(input: ProductInput): Promise<string> {
        values (current_tenant_id(),$1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16)
        returning id`,
       [input.code, input.oem, input.name, input.unit, input.categoryId,
-       input.lastCost, input.priceA, input.priceB, input.priceC,
+       input.lastCost ?? 0, input.priceA, input.priceB, input.priceC,
        input.qtyMin, input.qtyMax, input.active, input.barcode.trim() || null,
        input.shelfLifeMonths, input.costMethod ?? 'FEFO', input.barcodeType ?? 'CODE39'],
     );
@@ -393,7 +394,7 @@ export async function saveProduct(input: ProductInput): Promise<string> {
         `insert into stock_moves (tenant_id, product_id, qty_delta, unit_cost, reason, note,
                                   created_by, expires_on)
          values (current_tenant_id(), $1, $2, $3, 'opening', 'ยอดยกมาตอนสร้างสินค้า', $4, $5)`,
-        [id, input.openingQty, input.lastCost, userId, input.openingExpiresOn || null],
+        [id, input.openingQty, input.lastCost ?? 0, userId, input.openingExpiresOn || null],
       );
     }
     await writeSuppliers(c, id, input.suppliers);
