@@ -340,6 +340,8 @@ export const AUDIT_LABEL: Record<string, string> = {
   disable_operator: 'ปิดบัญชีผู้ให้บริการ',
   approve_request: 'อนุมัติใบสมัคร / การชำระเงิน',
   reject_request: 'ปฏิเสธใบสมัคร / การชำระเงิน',
+  link_line: 'เชื่อม LINE กับบัญชีผู้ให้บริการ',
+  unlink_line: 'ยกเลิกการเชื่อม LINE',
 };
 
 /* ---------------------------------------------------------------------

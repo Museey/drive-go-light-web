@@ -1,7 +1,9 @@
 'use server';
 
 import { headers } from 'next/headers';
+import { after } from 'next/server';
 import { recordError } from '@/lib/ops';
+import { notifyTeamOfSignup } from '@/lib/ops-line';
 import { checkPic, MAX_PIC_BYTES } from '@/lib/pics-core';
 import { callerIp, RateLimiter } from '@/lib/rate-limit';
 import { checkSignup } from '@/lib/signup-core';
@@ -62,6 +64,8 @@ export async function submitSignupAction(fd: FormData): Promise<SignupResult> {
 
   try {
     const sent = await submitSignup(check.value, slip as Attached, (cert as Attached | null), ip);
+    /* แจ้งทีมทาง LINE หลังตอบลูกค้าแล้ว (045) — LINE ช้าหรือล่มต้องไม่ทำให้การสมัครช้าหรือล้ม */
+    after(() => notifyTeamOfSignup(sent.id));
     return { ok: true, code: sent.code };
   } catch (err) {
     /* P0001 = raise exception ของเราเอง (อีเมลซ้ำ · ใบรอตรวจเต็ม) — ข้อความเขียนไว้ให้ลูกค้าอ่านแล้ว */

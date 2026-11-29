@@ -101,10 +101,23 @@ async function call(path: string, body: unknown): Promise<string | null> {
   return (await post(path, again.token, body)).error;
 }
 
-/** ส่งข้อความหา userId — คืน null เมื่อสำเร็จ หรือข้อความบอกเหตุที่ส่งไม่ได้ (ไม่โยน) · นับโควตา 1 ข้อความ */
-export const pushLine = (userId: string, text: string): Promise<string | null> =>
-  call('/v2/bot/message/push', { to: userId, messages: [{ type: 'text', text: text.slice(0, 4900) }] });
+/** ข้อความของ LINE แบบใดก็ได้ (ตัวอักษร · ปุ่ม · คำถามยืนยัน) — รูปร่างดูที่ lib/line-team-core.ts */
+type Message = { type: string } & Record<string, unknown>;
+const plain = (text: string): Message[] => [{ type: 'text', text: text.slice(0, 4900) }];
 
-/** ตอบกลับข้อความที่เพิ่งเข้ามา — ไม่คิดโควตาข้อความ */
+/**
+ * ส่งข้อความหา userId — คืน null เมื่อสำเร็จ หรือข้อความบอกเหตุที่ส่งไม่ได้ (ไม่โยน)
+ * นับโควตา 1 ข้อความต่อผู้รับ ไม่ว่าในคำขอเดียวจะมีกี่ก้อน (LINE รับได้สูงสุด 5 ก้อนต่อครั้ง)
+ */
+export const pushLineMessages = (userId: string, messages: Message[]): Promise<string | null> =>
+  call('/v2/bot/message/push', { to: userId, messages: messages.slice(0, 5) });
+
+/** ตอบกลับเหตุการณ์ที่เพิ่งเข้ามา (ข้อความหรือการกดปุ่ม) — ไม่คิดโควตาข้อความ · reply token ใช้ได้ครั้งเดียวภายในราวหนึ่งนาที */
+export const replyLineMessages = (replyToken: string, messages: Message[]): Promise<string | null> =>
+  call('/v2/bot/message/reply', { replyToken, messages: messages.slice(0, 5) });
+
+export const pushLine = (userId: string, text: string): Promise<string | null> =>
+  pushLineMessages(userId, plain(text));
+
 export const replyLine = (replyToken: string, text: string): Promise<string | null> =>
-  call('/v2/bot/message/reply', { replyToken, messages: [{ type: 'text', text: text.slice(0, 4900) }] });
+  replyLineMessages(replyToken, plain(text));

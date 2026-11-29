@@ -39,3 +39,27 @@ export function lineTextEvents(body: unknown): LineTextEvent[] {
   }
   return out.slice(0, 20);
 }
+
+export interface LinePostbackEvent { userId: string; replyToken: string; data: string }
+
+/**
+ * การกดปุ่ม (postback) จากแชตหนึ่งต่อหนึ่ง — ปุ่มอนุมัติของทีมงาน (ไมเกรชัน 045)
+ * ไม่รับจากกลุ่ม: ด่านตรวจสิทธิ์ผูกกับ userId ของคนกด ซึ่งต้องมาจากแชตของคนนั้นเอง
+ */
+export function linePostbackEvents(body: unknown): LinePostbackEvent[] {
+  const events = (body as { events?: unknown })?.events;
+  if (!Array.isArray(events)) return [];
+  const out: LinePostbackEvent[] = [];
+  for (const e of events) {
+    const userId = e?.source?.type === 'user' ? e?.source?.userId : null;
+    if (e?.type !== 'postback' || typeof e?.postback?.data !== 'string') continue;
+    if (typeof userId !== 'string' || !/^U[0-9a-f]{32}$/.test(userId)) continue;
+    if (e.postback.data.length > 300) continue;
+    out.push({
+      userId,
+      replyToken: typeof e.replyToken === 'string' ? e.replyToken : '',
+      data: e.postback.data,
+    });
+  }
+  return out.slice(0, 20);
+}
