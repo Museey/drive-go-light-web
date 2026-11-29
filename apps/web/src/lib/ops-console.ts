@@ -422,6 +422,43 @@ export async function getRequest(s: OperatorSession, id: string): Promise<Reques
   });
 }
 
+/**
+ * ข้อมูลฝั่ง LINE ของใบสมัคร (044) — แยกจาก getRequest เพราะ ops.get_request ขึ้นเครื่องจริงแล้ว
+ * เปลี่ยนคอลัมน์ที่คืนไม่ได้โดยไม่ลบฟังก์ชันทิ้ง
+ *
+ * `lineUserId` ใช้ยิง Messaging API เท่านั้น **ห้ามส่งไปหน้าจอ** — หน้าจอรู้แค่ว่าผูกแล้วหรือยัง
+ */
+export interface RequestLine {
+  code: string | null;
+  status: 'pending' | 'approved' | 'rejected';
+  tenantId: string | null;
+  ownerEmail: string;
+  shopName: string;
+  lineUserId: string | null;
+  linkedAt: string | null;
+  notifiedAt: string | null;
+  notifyError: string | null;
+}
+
+export async function getRequestLine(s: OperatorSession, id: string): Promise<RequestLine | null> {
+  return withoutTenant(async (c) => {
+    const { rows } = await c.query(`select * from ops.request_line($1, $2)`, [s.token, id]);
+    const r = rows[0];
+    if (!r) return null;
+    return {
+      code: r.code ?? null, status: r.status, tenantId: r.tenant_id ?? null,
+      ownerEmail: String(r.owner_email ?? ''), shopName: r.shop_name ?? '',
+      lineUserId: r.line_user_id ?? null, linkedAt: ts(r.line_linked_at),
+      notifiedAt: ts(r.notified_at), notifyError: r.notify_error ?? null,
+    };
+  });
+}
+
+/** จดผลการส่ง LINE ของใบสมัคร — error ว่าง = ส่งสำเร็จ */
+export async function markRequestNotified(s: OperatorSession, id: string, error: string | null): Promise<void> {
+  await withoutTenant((c) => c.query(`select ops.mark_request_notified($1, $2, $3)`, [s.token, id, error]));
+}
+
 /** รูปสลิปหรือ 50 ทวิ — ไม่มีรูป (ถูกเก็บกวาดแล้ว หรือไม่ได้แนบ) = null */
 export async function getRequestFile(
   s: OperatorSession, id: string, which: 'slip' | 'wht',

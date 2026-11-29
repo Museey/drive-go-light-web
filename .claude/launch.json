@@ -18,6 +18,28 @@
         "start:safe"
       ],
       "port": 3100
+    },
+    {
+      "name": "line-mock",
+      "runtimeExecutable": "npm",
+      "runtimeArgs": [
+        "run",
+        "line-mock:safe"
+      ],
+      "port": 3199
+    },
+    {
+      "name": "web-prod-line",
+      "runtimeExecutable": "env",
+      "runtimeArgs": [
+        "LINE_API_BASE=http://127.0.0.1:3199",
+        "LINE_CHANNEL_SECRET=e2e-secret",
+        "LINE_CHANNEL_ID=e2e-channel",
+        "npm",
+        "run",
+        "start:safe"
+      ],
+      "port": 3100
     }
   ]
 }

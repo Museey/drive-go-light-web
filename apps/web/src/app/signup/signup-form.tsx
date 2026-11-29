@@ -4,7 +4,7 @@ import { useEffect, useRef, useState, useTransition } from 'react';
 import { ThaiDateInput } from '@/components/thai-date-input';
 import { shrink } from '@/components/pic-shrink';
 import { bahtText, type Quote } from '@/lib/billing';
-import { checkSignup, formatTaxId, PREFIXES, type CustomerType } from '@/lib/signup-core';
+import { checkSignup, formatTaxId, lineSendCodeUrl, PREFIXES, type CustomerType } from '@/lib/signup-core';
 import { todayIso } from '@/lib/license-window';
 import { submitSignupAction } from './actions';
 
@@ -91,7 +91,7 @@ export function SignupForm({ provinces, price, quotes, vendor }: Props) {
   const [cert, setCert] = useState<{ blob: Blob; url: string } | null>(null);
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [alert, setAlert] = useState('');
-  const [done, setDone] = useState<{ email: string; wht: boolean; cert: boolean } | null>(null);
+  const [done, setDone] = useState<{ email: string; wht: boolean; cert: boolean; code: string | null } | null>(null);
   const [pending, start] = useTransition();
 
   const juristic = ctype === 'juristic';
@@ -131,7 +131,7 @@ export function SignupForm({ provinces, price, quotes, vendor }: Props) {
     start(async () => {
       const r = await submitSignupAction(fd);
       if (r.ok) {
-        setDone({ email: String(fd.get('c_email') ?? ''), wht: juristic && wht === 'yes', cert: !!cert });
+        setDone({ email: String(fd.get('c_email') ?? ''), wht: juristic && wht === 'yes', cert: !!cert, code: r.code ?? null });
         window.scrollTo({ top: 0, behavior: 'smooth' });
         return;
       }
@@ -145,13 +145,42 @@ export function SignupForm({ provinces, price, quotes, vendor }: Props) {
     return (
       <section className="card su-card su-done" aria-live="polite">
         <h2><span className="su-num">✓</span>ได้รับใบสมัครและหลักฐานการโอนแล้ว</h2>
+        {/* รหัสใบสมัคร (044) — LINE ส่งข้อความหาใครได้ต้องให้คนนั้นทักเข้ามาก่อน
+            ผู้สมัครจึงส่งรหัสนี้เข้า LINE เอง แล้วระบบส่งลิงก์ตั้งรหัสผ่านกลับไปที่แชตเดิม
+            ไม่ส่งก็สมัครได้ — ทีมส่งลิงก์ทางอีเมลแทน (ผู้ใช้เลือก 25 พ.ย. 2569) */}
+        {done.code ? (
+          <div className="su-code">
+            <span>รหัสใบสมัคร</span>
+            <b data-testid="signup-code">{done.code}</b>
+          </div>
+        ) : null}
         <ol className="su-steps">
+          {done.code ? (
+            <li>
+              กดปุ่มด้านล่างเพื่อส่งรหัสใบสมัครเข้า LINE Official <b>{vendor.lineId}</b>{' '}
+              (ข้อความถูกพิมพ์ไว้ให้แล้ว กดส่งได้เลย) — เพื่อรับลิงก์เข้าใช้งานทางแชต
+            </li>
+          ) : null}
           <li>ทีมงานตรวจยอดเงินเข้าบัญชีภายใน 1 วันทำการ</li>
-          <li>เมื่ออนุมัติแล้ว ทีมงานจะส่ง<b>ลิงก์ตั้งรหัสผ่าน</b>ไปที่ <b>{done.email}</b> — ใช้อีเมลนี้เข้าสู่ระบบ</li>
+          {done.code ? (
+            <li>
+              เมื่ออนุมัติแล้ว ระบบส่ง<b>ลิงก์ตั้งรหัสผ่าน</b>ให้ทางแชต LINE นั้นโดยอัตโนมัติ — ใช้อีเมล <b>{done.email}</b> เข้าสู่ระบบ
+              <div className="su-sub" style={{ margin: 0 }}>ไม่ได้ส่งรหัสทาง LINE ทีมงานจะส่งลิงก์ไปที่อีเมลนี้แทน</div>
+            </li>
+          ) : (
+            <li>เมื่ออนุมัติแล้ว ทีมงานจะส่ง<b>ลิงก์ตั้งรหัสผ่าน</b>ไปที่ <b>{done.email}</b> — ใช้อีเมลนี้เข้าสู่ระบบ</li>
+          )}
           {done.wht && !done.cert
             ? <li>อย่าลืมส่ง<b>หนังสือรับรองการหักภาษี ณ ที่จ่าย (50 ทวิ)</b> ให้ทีมงานทาง LINE {vendor.lineId}</li>
             : null}
         </ol>
+        {done.code ? (
+          <div className="su-actions">
+            <a className="btn primary" href={lineSendCodeUrl(done.code)} target="_blank" rel="noopener noreferrer">
+              ส่งรหัสทาง LINE เพื่อรับลิงก์เข้าใช้งาน
+            </a>
+          </div>
+        ) : null}
         <p className="su-sub">
           สอบถามได้ที่ LINE Official <a href={vendor.line} target="_blank" rel="noopener noreferrer">{vendor.lineId}</a>
         </p>

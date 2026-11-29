@@ -1,6 +1,7 @@
 import { PROVINCES } from './provinces';
 import { quote } from './billing';
 import { taxIdChecksumOk, taxIdDigits } from './tax-id';
+import { VENDOR } from './vendor';
 
 /**
  * ตรวจใบสมัครใช้บริการ — ส่วนที่ไม่แตะฐานข้อมูล
@@ -231,4 +232,65 @@ export function checkSignup(get: (name: string) => string, now = Date.now()): Si
       paidAt: paidAt!,
     },
   };
+}
+
+/* ---------------------------------------------------------------------
+   รหัสใบสมัครและข้อความ LINE (ไมเกรชัน 044)
+
+   LINE ส่งข้อความหาใครได้ต้องรู้ userId ของคนนั้น ซึ่งได้จากเว็บฮุกเท่านั้น — ไอดี LINE ที่ลูกค้าพิมพ์เอง
+   ใช้ส่งไม่ได้ จึงให้ผู้สมัครส่ง "รหัสใบสมัคร" เข้า LINE Official ก่อน แล้วระบบจำว่ารหัสนั้นมาจากใคร
+   --------------------------------------------------------------------- */
+
+/** ชุดตัวอักษรของรหัส — ตัด 0 O 1 I ที่อ่านสลับกันออก (32 ตัว ไบต์สุ่ม % 32 จึงไม่เอียง) */
+export const SIGNUP_CODE_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+export const SIGNUP_CODE_RE = /^DGL-[A-Z0-9]{8}$/;
+
+/** สร้างรหัสจากไบต์สุ่ม 8 ตัว (ผู้เรียกส่ง crypto.randomBytes(8) มา) — 32^8 ≈ หนึ่งล้านล้านแบบ */
+export function signupCodeFrom(bytes: Uint8Array): string {
+  let s = '';
+  for (let i = 0; i < 8; i++) s += SIGNUP_CODE_ALPHABET[bytes[i]! % 32];
+  return `DGL-${s}`;
+}
+
+/** หารหัสใบสมัครในข้อความที่ผู้สมัครส่งเข้า LINE — พิมพ์เล็กหรือมีข้อความอื่นปนก็หาเจอ */
+export function findSignupCode(text: string): string | null {
+  const m = /DGL-?\s?([A-Z0-9]{8})(?![A-Z0-9])/i.exec(String(text ?? ''));
+  return m ? `DGL-${m[1]!.toUpperCase()}` : null;
+}
+
+/** ลิงก์เปิด LINE พร้อมข้อความรหัสใบสมัคร — ผู้สมัครกดส่งอย่างเดียว */
+export function lineSendCodeUrl(code: string): string {
+  const id = encodeURIComponent(VENDOR.lineId);
+  return `https://line.me/R/oaMessage/${id}/?${encodeURIComponent(`สมัครใช้บริการ DriveGoLight! รหัส ${code}`)}`;
+}
+
+/**
+ * ข้อความตอบเมื่อผูก LINE กับใบสมัครสำเร็จ
+ * ใบที่อนุมัติไปก่อนแล้ว (ลูกค้าส่งรหัสมาช้า) ลิงก์ไม่ได้ออกเองอัตโนมัติ — ทีมต้องกดส่งจากคอนโซล
+ * จึงไม่สัญญาว่า "จะส่งให้อัตโนมัติ" ในกรณีนั้น
+ */
+export function lineLinkedText(shop: string, code: string, status: string): string {
+  return status === 'approved'
+    ? `ใบสมัครของ "${shop}" (รหัส ${code}) อนุมัติแล้ว\nทีมงานจะส่งลิงก์ตั้งรหัสผ่านเข้าใช้งานให้ทางแชตนี้`
+    : `ได้รับใบสมัครและหลักฐานการโอนของ "${shop}" แล้ว (รหัส ${code})\n`
+      + 'เมื่อทีมงานตรวจยอดเงินเข้าบัญชีแล้ว ระบบจะส่งลิงก์ตั้งรหัสผ่านเข้าใช้งานให้ทางแชตนี้โดยอัตโนมัติ';
+}
+
+/** ตอบเมื่อหารหัสไม่เจอ ใบถูกปฏิเสธแล้ว หรือรหัสถูกผูกกับ LINE อื่นไปแล้ว — ข้อความเดียว ไม่บอกว่ากรณีไหน */
+export function lineUnknownCodeText(code: string): string {
+  return `ไม่พบใบสมัครรหัส ${code} กรุณาตรวจรหัสอีกครั้ง หรือพิมพ์ข้อความถึงทีมงานได้เลย`;
+}
+
+/** ข้อความแจ้งผลอนุมัติ พร้อมลิงก์ตั้งรหัสผ่าน — ชุดเดียวกับที่คอนโซลให้ทีมคัดลอกเมื่อส่งเองไม่ได้ */
+export function lineApprovedText(a: { shop: string; email: string; link: string; code: string | null }): string {
+  return `อนุมัติใบสมัคร DriveGoLight! ของ "${a.shop}" แล้ว${a.code ? ` (รหัส ${a.code})` : ''}\n\n`
+    + `ตั้งรหัสผ่านเพื่อเริ่มใช้งานที่ลิงก์นี้ (ใช้ได้ครั้งเดียว หมดอายุใน 7 วัน)\n${a.link}\n\n`
+    + `อีเมลเข้าสู่ระบบ: ${a.email}`;
+}
+
+/** ข้อความแจ้งว่ายังอนุมัติไม่ได้ — เหตุผลคือข้อความที่ทีมเลือกหรือพิมพ์ในคอนโซล */
+export function lineRejectedText(a: { shop: string; reason: string; code: string | null }): string {
+  return `ยังไม่สามารถอนุมัติใบสมัคร DriveGoLight! ของ "${a.shop}" ได้${a.code ? ` (รหัส ${a.code})` : ''}\n`
+    + `เหตุผล: ${a.reason}\n\n`
+    + 'สอบถามหรือส่งหลักฐานเพิ่มเติมได้ทางแชตนี้';
 }

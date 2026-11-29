@@ -53,7 +53,7 @@ describe.skipIf(!DB_URL)('ใบสมัครที่แนบสลิป', 
       'db/001_init.sql', 'db/002_auth.sql', 'db/008_ops.sql', 'db/011_ops_console.sql',
       'db/013_ops_grants.sql', 'db/031_ops_owner_scope.sql', 'db/035_error_dedup.sql',
       'db/037_usage_activity.sql', 'db/038_payment_requests.sql',
-      'db/043_signup_only_requests.sql',
+      'db/043_signup_only_requests.sql', 'db/044_signup_line.sql',
     ]);
     await grantAppRole(admin);
 
@@ -260,6 +260,104 @@ describe.skipIf(!DB_URL)('ใบสมัครที่แนบสลิป', 
     /* ใบสมัครที่ขาดข้อมูลยังถูกเงื่อนไขของ 038 กันอยู่ — 043 ไม่ได้ทำให้เงื่อนไขอื่นหาย */
     await expect(insert('signup')).rejects.toThrow(/payment_requests_signup_complete/);
     await expect(submit()).resolves.toMatch(/^[0-9a-f-]{36}$/);
+  });
+
+  /* ---- 044 — รหัสใบสมัครและการส่งผลทาง LINE ---- */
+
+  const LINE_A = `U${'a'.repeat(32)}`;
+  const LINE_B = `U${'b'.repeat(32)}`;
+  const link = (code: string, user: string) =>
+    app.query('select * from ops.link_signup_line($1, $2)', [code, user]).then((r) => r.rows);
+  const lineOf = (id: string, s = session) =>
+    app.query('select * from ops.request_line($1, $2)', [s, id]).then((r) => r.rows[0]);
+
+  it('รหัสใบสมัครถูกเก็บตามที่แอปส่งมา · ซ้ำไม่ได้ · รูปแบบผิดไม่รับ · ไม่ส่งมาก็ยังสมัครได้', async () => {
+    const id = await submit({ code: 'DGL-ABCD2345' });
+    expect((await lineOf(id)).code).toBe('DGL-ABCD2345');
+
+    /* แอปอาศัยชื่อเงื่อนไขนี้ในการสุ่มรหัสใหม่ (lib/signup.ts) — เปลี่ยนชื่อแล้วใบสมัครที่ชนจะล้มแทนที่จะลองใหม่ */
+    await expect(submit({ code: 'DGL-ABCD2345', owner_email: 'two@example.com' }))
+      .rejects.toMatchObject({ code: '23505', constraint: 'payment_requests_code' });
+    await expect(submit({ code: 'ABCD2345', owner_email: 'three@example.com' }))
+      .rejects.toThrow(/payment_requests_code_check/);
+
+    /* ช่วง deploy แอปรุ่นก่อนยังส่งใบโดยไม่มีรหัส — ต้องรับได้ และหลายใบไม่ชนกันเอง */
+    const a = await submit({ owner_email: 'old1@example.com' });
+    const b = await submit({ owner_email: 'old2@example.com' });
+    expect((await lineOf(a)).code).toBeNull();
+    expect((await lineOf(b)).code).toBeNull();
+  });
+
+  it('เว็บฮุกผูก LINE ได้โดยไม่มี session · ผูกได้ครั้งเดียว คนอื่นส่งรหัสเดิมมาทีหลังไม่ทับ', async () => {
+    const id = await submit({ code: 'DGL-ABCD2345' });
+
+    /* พิมพ์เล็กหรือมีช่องว่างหัวท้ายก็เจอ */
+    expect(await link(' dgl-abcd2345 ', LINE_A)).toEqual([{ shop_name: 'แสงทองแอร์', status: 'pending' }]);
+    expect((await lineOf(id)).line_user_id).toBe(LINE_A);
+    const first = (await lineOf(id)).line_linked_at;
+    expect(first).toBeInstanceOf(Date);
+
+    /* คนเดิมส่งซ้ำได้ เวลาที่ผูกครั้งแรกไม่ขยับ */
+    expect(await link('DGL-ABCD2345', LINE_A)).toHaveLength(1);
+    expect((await lineOf(id)).line_linked_at).toEqual(first);
+
+    /* คนอื่นที่รู้รหัส — ถ้าทับได้ ลิงก์ตั้งรหัสผ่านของเจ้าของอู่จะไปหาคนนั้นแทน */
+    expect(await link('DGL-ABCD2345', LINE_B)).toEqual([]);
+    expect((await lineOf(id)).line_user_id).toBe(LINE_A);
+  });
+
+  it('ผูกไม่ได้: รหัสที่ไม่มี · userId หน้าตาไม่ใช่ของ LINE · ใบที่ปฏิเสธแล้ว — ใบที่อนุมัติแล้วยังผูกได้', async () => {
+    const id = await submit({ code: 'DGL-ABCD2345' });
+    expect(await link('DGL-ZZZZ9999', LINE_A)).toEqual([]);
+    expect(await link('DGL-ABCD2345', 'someone')).toEqual([]);
+    expect(await link('DGL-ABCD2345', `U${'A'.repeat(32)}`)).toEqual([]);
+    expect((await lineOf(id)).line_user_id).toBeNull();
+
+    await decide(id, false, 'ยอดไม่ครบ');
+    expect(await link('DGL-ABCD2345', LINE_A)).toEqual([]);
+
+    /* ลูกค้าส่งรหัสมาหลังทีมอนุมัติไปแล้ว — ผูกได้ เพื่อให้ทีมกดส่งลิงก์ซ้ำทาง LINE ได้ */
+    const late = await submit({ code: 'DGL-LATE2345', owner_email: 'late@example.com' });
+    await decide(late, true);
+    expect(await link('DGL-LATE2345', LINE_B)).toEqual([{ shop_name: 'แสงทองแอร์', status: 'approved' }]);
+    const t = await lineOf(late);
+    expect(t.status).toBe('approved');
+    expect(t.tenant_id).toMatch(/^[0-9a-f-]{36}$/);
+    expect(String(t.owner_email)).toBe('late@example.com');
+  });
+
+  it('อ่าน userId และจดผลการส่ง ต้องมี session · ส่งพลาดทีหลังไม่ล้างเวลาที่เคยส่งสำเร็จ', async () => {
+    const id = await submit({ code: 'DGL-ABCD2345' });
+    await link('DGL-ABCD2345', LINE_A);
+    const bad = sha(randomBytes(32));
+    await expect(lineOf(id, bad)).rejects.toThrow(/ไม่มีสิทธิ์ใช้คอนโซลผู้ให้บริการ/);
+    await expect(app.query('select ops.mark_request_notified($1, $2, null)', [bad, id]))
+      .rejects.toThrow(/ไม่มีสิทธิ์ใช้คอนโซลผู้ให้บริการ/);
+
+    await app.query('select ops.mark_request_notified($1, $2, $3)', [session, id, 'LINE ตอบ 400']);
+    let t = await lineOf(id);
+    expect([t.notified_at, t.notify_error]).toEqual([null, 'LINE ตอบ 400']);
+
+    await app.query('select ops.mark_request_notified($1, $2, null)', [session, id]);
+    t = await lineOf(id);
+    expect(t.notified_at).toBeInstanceOf(Date);
+    expect(t.notify_error).toBeNull();
+    const sentAt = t.notified_at;
+
+    await app.query('select ops.mark_request_notified($1, $2, $3)', [session, id, `  ${'ก'.repeat(400)}  `]);
+    t = await lineOf(id);
+    expect(t.notified_at).toEqual(sentAt);
+    expect(t.notify_error).toHaveLength(300);
+  });
+
+  it('เก็บกวาดล้าง userId ของ LINE ไปพร้อมรูปสลิป', async () => {
+    const id = await submit({ code: 'DGL-ABCD2345' });
+    await link('DGL-ABCD2345', LINE_A);
+    await decide(id, true);
+    await admin.query(`update ops.payment_requests set decided_at = now() - interval '91 days'`);
+    await admin.query('select ops.prune_requests(90)');
+    const t = await lineOf(id);
+    expect([t.line_user_id, t.code]).toEqual([null, 'DGL-ABCD2345']);
   });
 
   it('ops.open_shop เดิมยังทำงานเหมือนเดิม', async () => {

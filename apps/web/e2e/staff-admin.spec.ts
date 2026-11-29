@@ -18,8 +18,11 @@ async function db<T>(fn: (c: pg.Client) => Promise<T>): Promise<T> {
   const c = new pg.Client({ connectionString: process.env.DATABASE_URL });
   await c.connect();
   try {
-    const t = await c.query(`select tenant_id from users where role = 'owner' order by created_at limit 1`);
-    await c.query(`select set_config('app.tenant_id', $1, false)`, [t.rows[0].tenant_id]);
+    /* อู่แรกของฐาน (อู่ที่ dev-seed สร้าง และ makeSession() เข้าใช้) — หาจากตาราง tenants ไม่ใช่จากเจ้าของคนแรก
+       ระหว่างเทสต์โอนสิทธิ์ เจ้าของของอู่นี้คือพนักงานที่เพิ่งสร้าง "เจ้าของคนแรก" จึงกลายเป็นของอู่อื่น
+       ที่ e2e/signup.spec.ts เปิดไว้ แล้วคำถามถัดไปไปถามผิดอู่ */
+    const t = await c.query(`select id from tenants order by created_at limit 1`);
+    await c.query(`select set_config('app.tenant_id', $1, false)`, [t.rows[0].id]);
     return await fn(c);
   } finally { await c.end(); }
 }
@@ -52,7 +55,7 @@ test('โอนสิทธิ์เจ้าของ: ต้องยืนย
   const name = `พนักงานรับสิทธิ์ ${code}`;
   const staffId = await addStaff(code, name);
   const ownerBefore = await db((c) => c.query(
-    `select id, name from users where role = 'owner' limit 1`)).then((r) => r.rows[0]);
+    `select id, name from users where role = 'owner' and tenant_id = current_tenant_id() limit 1`)).then((r) => r.rows[0]);
   try {
     await page.goto('/settings/users');
     await row(page, name).getByRole('button', { name: 'โอนสิทธิ์เจ้าของ' }).click();
@@ -67,7 +70,9 @@ test('โอนสิทธิ์เจ้าของ: ต้องยืนย
     await dialog.getByRole('button', { name: 'ยืนยันโอนสิทธิ์' }).click();
     await expect(dialog).toHaveCount(0);
 
-    const owners = await db((c) => c.query(`select id from users where role = 'owner'`));
+    /* เฉพาะอู่นี้ — ตัวเชื่อมต่อของเทสต์ข้าม RLS ได้ และ e2e/signup.spec.ts เปิดอู่ใหม่ (มีเจ้าของของตัวเอง) ในฐานเดียวกัน */
+    const owners = await db((c) => c.query(
+      `select id from users where role = 'owner' and tenant_id = current_tenant_id()`));
     expect(owners.rows.map((r) => r.id), 'เหลือเจ้าของคนเดียวคือคนใหม่').toEqual([staffId]);
   } finally {
     /* คืนตำแหน่งเจ้าของให้คนเดิมก่อนลบพนักงานทดสอบ ไม่งั้นอู่ไม่มีเจ้าของ */

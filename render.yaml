@@ -69,6 +69,18 @@ services:
       - key: TELEGRAM_CHAT_ID
         sync: false
 
+      # ส่งลิงก์ตั้งรหัสผ่านให้ผู้สมัครทาง LINE Official @drivego (PLAN-signup-line ข้อ 9)
+      # ไม่ตั้ง = เว็บฮุก /api/line/webhook ตอบ 503 และคอนโซลให้ทีมคัดลอกลิงก์ส่งเอง
+      # ตั้ง LINE_CHANNEL_SECRET กับ LINE_CHANNEL_ID — คัดลอกได้จาก LINE Official Account Manager
+      # → Settings → Messaging API (ไม่ต้องเข้า LINE Developers Console) ระบบขอโทเคนอายุ 15 นาทีเอง
+      # LINE_CHANNEL_ACCESS_TOKEN (long-lived จาก Console) เป็นทางเลือก ตั้งแล้วใช้ตัวนี้แทนการขอเอง
+      - key: LINE_CHANNEL_SECRET
+        sync: false
+      - key: LINE_CHANNEL_ID
+        sync: false
+      - key: LINE_CHANNEL_ACCESS_TOKEN
+        sync: false
+
   # ล้างข้อผิดพลาดที่เกิน 90 วัน ให้ตรงกับที่หน้านโยบายข้อมูลส่วนบุคคลบอกไว้
   # ใช้ connection ของผู้ดูแล เพราะ role ของแอปตั้งใจให้ลบไม่ได้
   - type: cron

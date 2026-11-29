@@ -2214,6 +2214,11 @@ table.hist.fit .row-acts.line { flex-wrap: nowrap; }
 .su-actions .btn { padding: 10px 26px; font-size: 1rem; font-weight: 600; }
 .su-steps { font-size: .95rem; padding-left: 22px; margin: 10px 0 14px; line-height: 1.8; }
 .su-done h2 { color: var(--steel-dk); }
+/* รหัสใบสมัคร — ผู้สมัครต้องอ่านและส่งต่อได้ไม่พลาด ตัวพิมพ์ใหญ่เว้นช่องไฟ เลือกคัดลอกได้ทั้งก้อน */
+.su-code { display: flex; align-items: baseline; gap: .75rem; flex-wrap: wrap; margin: .5rem 0 .25rem;
+  padding: .75rem 1rem; border: 1px dashed var(--line); border-radius: .5rem; background: var(--bg-2, transparent); }
+.su-code span { color: var(--ink-3); font-size: .88rem; }
+.su-code b { font-family: var(--mono, ui-monospace, monospace); font-size: 1.35rem; letter-spacing: .08em; user-select: all; }
 .su-foot { background: var(--ink); color: #A9B7C1; font-size: .82rem; padding: 22px 0 30px; line-height: 1.8; }
 .su-foot b { color: #fff; font-weight: 500; }
 .su-foot a { color: #fff; }
