@@ -122,3 +122,42 @@ test('พนักงานที่ปิดสิทธิ์รายงา�
   await expect(page.locator('.mtax'), 'การ์ดภาษี').toHaveCount(0);
   await expect(page.locator('.mhome a.mparty'), 'การ์ดลูกหนี้รายคน').toHaveCount(0);
 });
+
+/* ข้อบกพร่องที่พบตอนเขียนคู่มือของผู้ช่วยตอบคำถาม (29 พ.ย. 2569) — การ์ดภาษีผูกกับสิทธิ์เมนูบัญชีอย่างเดียว
+   พนักงานที่ถูกปิดรายงานสรุปแต่มีเมนูบัญชี ยังเห็นภาษีขาย ภาษีซื้อ และหัก ณ ที่จ่ายบนจอกว้าง */
+test('พนักงานที่ปิดสิทธิ์รายงานสรุปแต่มีเมนูบัญชี — ไม่เห็นการ์ดภาษีทั้งจอกว้างและจอแคบ', async ({ page }) => {
+  const staff = await makeStaffSession({ homeReport: false, menus: { income: true, stock: true, finance: true } });
+  await login(page, staff);
+  await page.goto('/');
+
+  await expect(page.getByText(/ภาษีงวดล่าสุด/), 'การ์ดภาษีทุกขนาดจอ').toHaveCount(0);
+  await expect(page.locator('.mhome-tax-src'), 'การ์ดภาษีจอกว้าง').toHaveCount(0);
+  await expect(page.locator('.mtax'), 'การ์ดภาษีจอแคบ').toHaveCount(0);
+});
+
+/* ตัวเลขที่คิดจากต้นทุนต้องซ่อนตามสิทธิ์ "เห็นต้นทุน" เหมือนหน้าสินค้า — เดิมหน้าแรกแสดงให้ทุกคนที่เห็นรายงานสรุป */
+test('พนักงานที่ปิดสิทธิ์เห็นต้นทุน — เงินจม ประมาณการเงินที่ต้องสั่ง และมูลค่าล็อตใกล้หมดอายุ แสดงเป็น •••••', async ({ page }) => {
+  const staff = await makeStaffSession({ homeReport: true, cost: false, menus: { income: true, stock: true } });
+  await login(page, staff);
+  await page.goto('/');
+
+  if (แคบ(page)) {
+    await expect(page.locator('.mhome [data-k="dead"]')).toContainText('เงินจม •••••');
+    return;
+  }
+  const row = (label: string) => page.locator('.hcard .row').filter({ hasText: label }).locator('b');
+  await expect(row('เงินจมในชั้นวาง')).toHaveText('•••••');
+  await expect(row('ประมาณการเงินที่ต้องใช้')).toHaveText('•••••');
+  const expiring = row('มูลค่าของที่เหลือในล็อตนั้น');
+  if (await expiring.count()) await expect(expiring).toHaveText('•••••');
+  /* ตารางสินค้าที่ควรสั่งก่อน — คอลัมน์ "เป็นเงิน" */
+  const table = page.locator('.card', { hasText: 'สินค้าที่ควรสั่งก่อน' });
+  if (await table.count()) {
+    for (const cell of await table.locator('tbody tr td:last-child').allTextContents()) expect(cell.trim()).toBe('•••••');
+  }
+
+  /* เจ้าของยังเห็นตัวเลขจริง */
+  await login(page, token);
+  await page.goto('/');
+  await expect(row('เงินจมในชั้นวาง')).not.toHaveText('•••••');
+});
