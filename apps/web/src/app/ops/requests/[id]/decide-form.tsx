@@ -14,7 +14,7 @@ function Submit({ label, busy, tone }: { label: string; busy: string; tone: 'pri
 
 /** สิ่งที่หน้าจอรู้เกี่ยวกับ LINE ของใบสมัคร — ไม่มี userId (044) */
 export interface LineState {
-  /** เซิร์ฟเวอร์ตั้งค่า LINE_CHANNEL_SECRET / LINE_CHANNEL_ACCESS_TOKEN แล้ว */
+  /** เซิร์ฟเวอร์ตั้งค่า LINE_CHANNEL_SECRET กับ LINE_CHANNEL_ID (หรือ LINE_CHANNEL_ACCESS_TOKEN) แล้ว */
   configured: boolean;
   linked: boolean;
   notifiedAt: string | null;

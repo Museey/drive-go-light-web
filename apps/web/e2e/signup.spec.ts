@@ -13,7 +13,9 @@ import pg from 'pg';
  *   ไม่ตั้งอะไร              → ตรวจทางสำรอง: เว็บฮุกปิด (503) ทีมได้ลิงก์กับข้อความไว้คัดลอกส่งเอง
  *   ตั้ง LINE_API_BASE ฯลฯ  → ตรวจทางจริง: เว็บฮุกผูก LINE แล้วอนุมัติส่งข้อความออก (ไปที่ e2e/line-mock.mjs)
  *     node e2e/line-mock.mjs   แล้วรันทั้งเซิร์ฟเวอร์และเทสต์ด้วย
- *     LINE_API_BASE=http://127.0.0.1:3199 LINE_CHANNEL_SECRET=e2e-secret LINE_CHANNEL_ACCESS_TOKEN=e2e-token
+ *     LINE_API_BASE=http://127.0.0.1:3199 LINE_CHANNEL_SECRET=e2e-secret LINE_CHANNEL_ID=e2e-channel
+ *     (ทางที่เครื่องจริงใช้ — เซิร์ฟเวอร์ขอโทเคนอายุสั้นเองก่อนส่ง) หรือ LINE_CHANNEL_ACCESS_TOKEN=e2e-token แทน
+ *     LINE_CHANNEL_ID เพื่อตรวจทางโทเคน long-lived
  */
 
 /** PNG 8×8 จริง — หน้าเว็บถอดรูปเพื่อย่อก่อนส่ง ไฟล์ปลอมจะถูกปฏิเสธตั้งแต่ที่เบราว์เซอร์ */
@@ -161,7 +163,15 @@ test('ส่งใบสมัคร → ได้รหัส → ส่งร�
     expect(reply!.body.messages[0]!.text).toContain(shop);
     const push = log.find((l) => l.path === '/v2/bot/message/push' && l.body.to === lineUser);
     expect(push, 'LINE ต้องได้รับข้อความถึงผู้สมัครคนนี้').toBeTruthy();
-    expect(push!.auth).toBe(`Bearer ${process.env.LINE_CHANNEL_ACCESS_TOKEN}`);
+    const fixedToken = process.env.LINE_CHANNEL_ACCESS_TOKEN;
+    expect(push!.auth).toBe(`Bearer ${fixedToken ?? 'mock-stateless-token'}`);
+    if (!fixedToken) {
+      /* ไม่มีโทเคน long-lived — เซิร์ฟเวอร์ต้องขอโทเคนเองด้วย Channel ID ที่ตั้งไว้ */
+      const asked = (log as unknown as { path: string; clientId: string | null }[])
+        .filter((l) => l.path === '/oauth2/v3/token');
+      expect(asked.length, 'ต้องขอโทเคนจาก LINE ก่อนส่ง').toBeGreaterThan(0);
+      expect(asked.every((l) => l.clientId === process.env.LINE_CHANNEL_ID)).toBe(true);
+    }
     expect(push!.body.messages[0]!.text).toContain(link);
     expect(push!.body.messages[0]!.text).toContain(email);
   } else {

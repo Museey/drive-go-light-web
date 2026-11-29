@@ -291,7 +291,7 @@ LINE Login — `/signup/line` → `access.line.me` (state + nonce ในคุ�
 4. ลูกค้าส่งรหัสมาหลังอนุมัติ → หน้าใบสมัครมีปุ่ม "ออกลิงก์ใหม่และส่งทาง LINE"
 
 ที่ต่างจากแผนเดิมและจากงานของทีม
-- **ไม่มี LINE Login channel** — ใช้ Messaging API ตัวเดียว · ค่าลับเหลือสองตัว (`LINE_CHANNEL_SECRET` · `LINE_CHANNEL_ACCESS_TOKEN`)
+- **ไม่มี LINE Login channel** — ใช้ Messaging API ตัวเดียว · ค่าที่ต้องตั้งเหลือสองตัว (`LINE_CHANNEL_SECRET` · `LINE_CHANNEL_ID`) ระบบขอโทเคนอายุ 15 นาทีเอง · `LINE_CHANNEL_ACCESS_TOKEN` แบบ long-lived ยังตั้งแทนได้
 - เว็บฮุกอยู่ที่ `/api/line/webhook` (ตามทีม) ไม่ใช่ `/line/webhook` ในข้อ 5 และ 9
 - บัญชี LINE คือ **@drivego** (ไอดีพื้นฐาน @791envae) — `VENDOR.lineId` เดิมเขียน @667zkbhu ซึ่งเป็นอีกบัญชี ขณะที่ลิงก์ไป @drivego อยู่แล้ว แก้ให้ตรงกัน
 - แจ้งปฏิเสธทาง LINE ด้วย (งานของทีมยังไม่ได้ทำส่วนนี้) · userId ของ LINE ถูกล้างพร้อมรูปสลิปเมื่อครบ 90 วัน
@@ -301,12 +301,16 @@ LINE Login — `/signup/line` → `access.line.me` (state + nonce ในคุ�
 
 ## 9. ที่ต้องทำฝั่ง LINE (บัญชีของทีม — Claude ทำแทนไม่ได้)
 
-> **29 พ.ย. 2569 — ใช้รายการนี้แทนข้อ 1–5 ด้านล่าง** (ไม่ต้องสร้าง LINE Login channel แล้ว)
-> 1. `manager.line.biz` → บัญชี @drivego → ตั้งค่า → Messaging API → Enable · เลือก provider ของบริษัทเอง (**เปลี่ยนทีหลังไม่ได้**)
-> 2. `developers.line.biz/console` → channel นั้น → Basic settings → คัดลอก **Channel secret** · แท็บ Messaging API → ออก **Channel access token (long-lived)**
-> 3. Render → Environment → ตั้ง `LINE_CHANNEL_SECRET` และ `LINE_CHANNEL_ACCESS_TOKEN`
-> 4. หลังโค้ดขึ้นเครื่องจริง: Webhook URL = `https://app.drivegolight.com/api/line/webhook` → Verify → เปิด Use webhook
-> 5. OA Manager → ตั้งค่าการตอบกลับ → Webhook เปิด · แชตเปิด · ปิดข้อความตอบกลับอัตโนมัติ (ไม่งั้นลูกค้าได้สองข้อความ)
+> **29 พ.ย. 2569 — ใช้รายการนี้แทนข้อ 1–5 ด้านล่าง** (ไม่ต้องสร้าง LINE Login channel และไม่ต้องเข้า LINE Developers Console)
+> 1. `manager.line.biz` → บัญชี @drivego → Settings → Messaging API — เปิดใช้อยู่แล้ว (provider ถูกเลือกไปแล้วตอนเปิด เปลี่ยนไม่ได้)
+> 2. หน้าเดียวกัน → คัดลอก **Channel ID** และ **Channel secret**
+> 3. Render → Environment → ตั้ง `LINE_CHANNEL_ID` และ `LINE_CHANNEL_SECRET`
+> 4. หลังโค้ดขึ้นเครื่องจริง: หน้าเดียวกัน → Webhook URL = `https://app.drivegolight.com/api/line/webhook` → Save
+> 5. OA Manager → Response settings → Webhook เปิด · แชตเปิด · ปิดข้อความตอบกลับอัตโนมัติ (ไม่งั้นลูกค้าได้สองข้อความ)
+> 6. ทดสอบจริง: สมัครหนึ่งใบ ส่งรหัสเข้าแชต @drivego ต้องได้ข้อความตอบรับ (ปุ่ม Verify มีเฉพาะใน Console — ไม่จำเป็น)
+>
+> เหตุที่เลิกใช้โทเคน long-lived เป็นทางหลัก: ออกได้ที่ Console เท่านั้นและต้องเป็น Admin ของ channel —
+> แอดมินของ @drivego เข้า Console แล้วไม่เห็น channel (คนเปิด Messaging API เป็นอีกบัญชี)
 
 
 1. LINE Developers → provider ที่ @667zkbhu อยู่ → เปิด **Messaging API** → เอา Channel secret + Channel access token (long-lived)

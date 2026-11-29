@@ -34,7 +34,7 @@
       "runtimeArgs": [
         "LINE_API_BASE=http://127.0.0.1:3199",
         "LINE_CHANNEL_SECRET=e2e-secret",
-        "LINE_CHANNEL_ACCESS_TOKEN=e2e-token",
+        "LINE_CHANNEL_ID=e2e-channel",
         "npm",
         "run",
         "start:safe"

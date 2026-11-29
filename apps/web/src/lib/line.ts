@@ -3,11 +3,18 @@ import 'server-only';
 /**
  * ส่งข้อความผ่าน LINE Messaging API ของบัญชีทางการ (@drivego)
  *
- * ตั้งค่าที่ตัวแปรสภาพแวดล้อมสองตัว (ไม่ตั้ง = ปิดการส่งอัตโนมัติ คอนโซลจะให้ทีมคัดลอกส่งเอง
+ * ตั้งค่าที่ตัวแปรสภาพแวดล้อม (ไม่ตั้ง = ปิดการส่งอัตโนมัติ คอนโซลจะให้ทีมคัดลอกส่งเอง
  * แบบเดียวกับ Telegram ใน lib/error-alerts.ts — เครื่องนักพัฒนาและชุดทดสอบไม่ยิงออกไปไหน)
- *   LINE_CHANNEL_SECRET        ตรวจลายเซ็นของเว็บฮุก
- *   LINE_CHANNEL_ACCESS_TOKEN  ส่งข้อความ (โทเคนแบบ long-lived)
+ *   LINE_CHANNEL_SECRET        ตรวจลายเซ็นของเว็บฮุก (ต้องมีเสมอ)
+ * กับอย่างใดอย่างหนึ่งสำหรับส่งข้อความ
+ *   LINE_CHANNEL_ID            ขอโทเคนอายุ 15 นาทีจาก LINE เองทุกครั้งที่จะส่ง (stateless channel access token)
+ *   LINE_CHANNEL_ACCESS_TOKEN  โทเคนแบบ long-lived — ตั้งแล้วใช้ตัวนี้ก่อน
  * เว็บฮุกอยู่ที่ /api/line/webhook
+ *
+ * ทำไมมีทาง LINE_CHANNEL_ID: โทเคน long-lived ออกได้ที่ LINE Developers Console เท่านั้น และต้องมีสิทธิ์
+ * Admin ของ channel ซึ่งแอดมินของบัญชีทางการไม่ได้มีเสมอไป (29 พ.ย. 2569 — แอดมิน @drivego เข้า Console
+ * แล้วไม่เห็น channel) ส่วน Channel ID กับ Channel secret คัดลอกได้จากหน้า Messaging API ของ OA Manager
+ * และไม่มีโทเคนถาวรให้ต้องเก็บหรือเผลอกด Reissue ทับของที่ระบบอื่นใช้อยู่
  *
  * ตัดช่องว่างหัวท้าย — ค่าที่วางในหน้า Environment มักมีขึ้นบรรทัดใหม่ติดมา
  * แล้วลายเซ็นจะไม่ตรงโดยไม่มีอะไรบอกว่าทำไม
@@ -15,28 +22,83 @@ import 'server-only';
 
 export const lineSecret = (): string => process.env.LINE_CHANNEL_SECRET?.trim() ?? '';
 const lineToken = (): string => process.env.LINE_CHANNEL_ACCESS_TOKEN?.trim() ?? '';
+const lineChannelId = (): string => process.env.LINE_CHANNEL_ID?.trim() ?? '';
 
-/** ส่งได้เมื่อมีโทเคน · ผูกบัญชีได้เมื่อมี secret ด้วย */
-export const lineConfigured = (): boolean => !!lineToken() && !!lineSecret();
+/** ส่งได้เมื่อมีโทเคนหรือ Channel ID · ผูกบัญชีได้เมื่อมี secret ด้วย */
+export const lineConfigured = (): boolean => !!lineSecret() && (!!lineToken() || !!lineChannelId());
 
 /** ทดสอบเปลี่ยนปลายทางได้ (e2e/line-mock.mjs) — ของจริงไม่ต้องตั้ง */
 const apiBase = (): string => process.env.LINE_API_BASE?.trim() || 'https://api.line.me';
 
-async function call(path: string, body: unknown): Promise<string | null> {
-  if (!lineToken()) return 'ยังไม่ได้ตั้งค่า LINE_CHANNEL_ACCESS_TOKEN';
+const NOT_SET = 'ยังไม่ได้ตั้งค่า LINE_CHANNEL_ID หรือ LINE_CHANNEL_ACCESS_TOKEN';
+
+/* โทเคน stateless ที่ขอมาแล้ว — เก็บในหน่วยความจำของโปรเซสนี้ ใช้ซ้ำจนเหลืออายุ 2 นาที
+   (เว็บฮุกหนึ่งครั้งตอบได้หลายข้อความ ไม่ต้องขอใหม่ทุกข้อความ) · ผูกกับ channel และปลายทางที่ขอ
+   เปลี่ยนค่าใน Environment แล้วของเก่าไม่ถูกหยิบมาใช้ */
+let cached: { key: string; token: string; until: number } | null = null;
+const SPARE_MS = 120_000;
+
+/** ลืมโทเคนที่เก็บไว้ — ใช้เมื่อ LINE ตอบ 401 และในชุดทดสอบ */
+export function forgetLineToken(): void { cached = null; }
+
+type Token = { token: string; stateless: boolean } | { error: string };
+
+async function accessToken(): Promise<Token> {
+  const fixed = lineToken();
+  if (fixed) return { token: fixed, stateless: false };
+  const id = lineChannelId();
+  const secret = lineSecret();
+  if (!id || !secret) return { error: NOT_SET };
+  const key = `${apiBase()} ${id}`;
+  if (cached && cached.key === key && Date.now() < cached.until) return { token: cached.token, stateless: true };
+  try {
+    const res = await fetch(`${apiBase()}/oauth2/v3/token`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/x-www-form-urlencoded' },
+      body: new URLSearchParams({ grant_type: 'client_credentials', client_id: id, client_secret: secret }),
+      signal: AbortSignal.timeout(8000),
+    });
+    if (!res.ok) {
+      const t = await res.text().catch(() => '');
+      return { error: `ขอโทเคนจาก LINE ไม่ได้ (${res.status}) ตรวจ LINE_CHANNEL_ID กับ LINE_CHANNEL_SECRET ${t.slice(0, 160)}`.trim() };
+    }
+    const j = await res.json().catch(() => null) as { access_token?: unknown; expires_in?: unknown } | null;
+    if (typeof j?.access_token !== 'string' || !j.access_token) return { error: 'ขอโทเคนจาก LINE ไม่ได้ (คำตอบไม่มี access_token)' };
+    const ttl = typeof j.expires_in === 'number' && j.expires_in > 0 ? j.expires_in * 1000 : 0;
+    cached = { key, token: j.access_token, until: Date.now() + ttl - SPARE_MS };
+    return { token: j.access_token, stateless: true };
+  } catch (err) {
+    return { error: `ต่อ LINE ไม่ได้: ${err instanceof Error ? err.message : String(err)}` };
+  }
+}
+
+async function post(path: string, token: string, body: unknown): Promise<{ status: number; error: string | null }> {
   try {
     const res = await fetch(`${apiBase()}${path}`, {
       method: 'POST',
-      headers: { 'content-type': 'application/json', authorization: `Bearer ${lineToken()}` },
+      headers: { 'content-type': 'application/json', authorization: `Bearer ${token}` },
       body: JSON.stringify(body),
       signal: AbortSignal.timeout(8000),
     });
-    if (res.ok) return null;
+    if (res.ok) return { status: res.status, error: null };
     const t = await res.text().catch(() => '');
-    return `LINE ตอบ ${res.status} ${t.slice(0, 200)}`;
+    return { status: res.status, error: `LINE ตอบ ${res.status} ${t.slice(0, 200)}` };
   } catch (err) {
-    return `ต่อ LINE ไม่ได้: ${err instanceof Error ? err.message : String(err)}`;
+    return { status: 0, error: `ต่อ LINE ไม่ได้: ${err instanceof Error ? err.message : String(err)}` };
   }
+}
+
+async function call(path: string, body: unknown): Promise<string | null> {
+  const t = await accessToken();
+  if ('error' in t) return t.error;
+  const first = await post(path, t.token, body);
+  /* 401 กับโทเคนที่เราเก็บไว้ = หมดอายุก่อนที่คิด (นาฬิกาเครื่องเพี้ยน) — ขอใหม่แล้วลองอีกครั้งเดียว
+     โทเคน long-lived ที่ตั้งมาเองไม่ลองซ้ำ เพราะขอใหม่เองไม่ได้ */
+  if (first.status !== 401 || !t.stateless) return first.error;
+  forgetLineToken();
+  const again = await accessToken();
+  if ('error' in again) return again.error;
+  return (await post(path, again.token, body)).error;
 }
 
 /** ส่งข้อความหา userId — คืน null เมื่อสำเร็จ หรือข้อความบอกเหตุที่ส่งไม่ได้ (ไม่โยน) · นับโควตา 1 ข้อความ */
