@@ -53,7 +53,7 @@ describe.skipIf(!DB_URL)('ใบสมัครที่แนบสลิป', 
       'db/001_init.sql', 'db/002_auth.sql', 'db/008_ops.sql', 'db/011_ops_console.sql',
       'db/013_ops_grants.sql', 'db/031_ops_owner_scope.sql', 'db/035_error_dedup.sql',
       'db/037_usage_activity.sql', 'db/038_payment_requests.sql',
-      'db/043_signup_only_requests.sql', 'db/044_signup_line.sql',
+      'db/043_signup_only_requests.sql', 'db/044_signup_line.sql', 'db/045_line_approve.sql',
     ]);
     await grantAppRole(admin);
 
