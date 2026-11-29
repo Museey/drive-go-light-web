@@ -70,6 +70,12 @@ export interface BuyDocInput {
   items: BuyItemInput[];
   /** ชำระ ณ วันบันทึก */
   payments: { method: string; amount: number; ref: string }[];
+  /**
+   * ผู้ขาย/ผู้รับเงินเป็นบุคคลธรรมดาหรือนิติบุคคล — ตัดสินว่าค่าใช้จ่ายที่หักภาษีไว้ไปอยู่ ภ.ง.ด.3 หรือ ภ.ง.ด.53
+   * และติ๊กแบบไหนบน 50 ทวิ (tax-core.ts) · เลือกจากทะเบียนแล้วได้ตามทะเบียน แก้เองได้
+   * เดิม (ก่อน 29 พ.ย. 2569) บันทึกเป็นนิติบุคคลตายตัว ค่าใช้จ่ายที่จ่ายให้บุคคลธรรมดาจึงไปโผล่ใน ภ.ง.ด.53
+   */
+  partyType: 'person' | 'company';
 }
 
 function addDays(dateIso: string, days: number): string {
@@ -100,6 +106,8 @@ export function blankBuyDoc(kind: BuyKind, noteDefault: string, vendor?: PickedV
     partyTaxId: vendor?.taxId ?? '',
     partyTel: vendor?.tel ?? '',
     partyAddrText: vendor?.addrText ?? '',
+    /* ไม่ได้เลือกจากทะเบียน = นิติบุคคลเหมือนเดิม ผู้ใช้เปลี่ยนได้ที่ฟอร์ม */
+    partyType: vendor?.type ?? 'company',
     refDocNo: '',
     discount: 0,
     vatMode: kind === 'PO' ? 'ex' : 'none',
@@ -138,6 +146,8 @@ export async function saveBuyDoc(input: BuyDocInput): Promise<{ id: string; docN
 
     const dueDate = input.creditDays > 0 ? addDays(input.docDate, input.creditDays) : input.docDate;
     const isAsset = input.kind === 'EX' && input.expenseCat === 'asset';
+    /* ค่าจากฟอร์มเชื่อได้แค่สองค่านี้ — อย่างอื่น (ฟอร์มรุ่นเก่าที่ยังเปิดค้าง) ถือเป็นนิติบุคคลแบบเดิม */
+    const partyType = input.partyType === 'person' ? 'person' : 'company';
 
     let id = input.id;
     let docNo = '';
@@ -193,7 +203,7 @@ export async function saveBuyDoc(input: BuyDocInput): Promise<{ id: string; docN
                 subtotal=$13, net_amount=$14, vat_amount=$15, wht_amount=$16,
                 grand_total=$17, payable=$18, credit_days=$19, due_date=$20,
                 goods_received=$21, expense_cat=$22, asset_life_yrs=$23, note=$24,
-                discount_mode=$25, discount_pct=$26
+                discount_mode=$25, discount_pct=$26, party_type=$27
          where id=$1`,
         [
           id, input.docDate, input.refDocNo, input.partyId, input.partyName,
@@ -206,6 +216,7 @@ export async function saveBuyDoc(input: BuyDocInput): Promise<{ id: string; docN
           isAsset && input.assetLifeYears && input.assetLifeYears > 0 ? input.assetLifeYears : null,
           input.note,
           input.discountMode ?? 'baht', money(input.discountMode === 'pct' ? clampPct(input.discountPct) : 0),
+          partyType,
         ],
       );
 
@@ -227,7 +238,7 @@ export async function saveBuyDoc(input: BuyDocInput): Promise<{ id: string; docN
                 credit_days, due_date, goods_received, expense_cat, asset_life_yrs,
                 note, created_by, discount_mode, discount_pct)
          values (current_tenant_id(),$1,$2,$3,'issued',$4,
-                 $5,'company',$6,$7,$8,$9,
+                 $5,$29,$6,$7,$8,$9,
                  $10,$11,$12,$13,$14,$15,$16,$17,$18,$19,
                  $20,$21,$22,$23,$24,$25,$26,$27,$28)
          returning id`,
@@ -243,6 +254,7 @@ export async function saveBuyDoc(input: BuyDocInput): Promise<{ id: string; docN
           isAsset && input.assetLifeYears && input.assetLifeYears > 0 ? input.assetLifeYears : null,
           input.note, userId,
           input.discountMode ?? 'baht', money(input.discountMode === 'pct' ? clampPct(input.discountPct) : 0),
+          partyType,
         ],
       );
       id = rows[0].id;
@@ -412,6 +424,14 @@ export async function loadBuyDoc(id: string): Promise<BuyDocInput | null> {
     const items = await c.query(
       `select * from doc_items where doc_id = $1 order by line_no`, [id],
     );
+    /* เงินที่จ่ายตอนออกใบต้องกลับเข้าฟอร์ม — saveBuyDoc ลบแถว at_issue ทิ้งแล้วลงใหม่จากฟอร์มทุกครั้ง
+       เดิม (ก่อน 29 พ.ย. 2569) คืนเป็นรายการว่าง เปิดใบที่จ่ายแล้วมาแก้หมายเหตุแล้วกดบันทึก
+       เงินที่จ่ายหายและใบกลายเป็นค้างจ่ายโดยไม่มีอะไรเตือน · รวมตามช่องทาง เพราะฟอร์มมีช่องละหนึ่งยอด */
+    const paid = await c.query(
+      `select method, sum(amount) as amount, string_agg(nullif(ref, ''), ', ' order by created_at) as ref
+         from payments where doc_id = $1 and at_issue
+        group by method order by min(created_at)`, [id],
+    );
 
     return {
       id: d.id,
@@ -440,7 +460,8 @@ export async function loadBuyDoc(id: string): Promise<BuyDocInput | null> {
         /* คืนวันหมดอายุกลับเข้าฟอร์ม ไม่งั้นเปิดใบมาแก้แล้วกดบันทึก ค่าจะหายเงียบ ๆ */
         expiresOn: r.expires_on ? String(r.expires_on).slice(0, 10) : null,
       })),
-      payments: [],
+      payments: paid.rows.map((r) => ({ method: String(r.method), amount: n(r.amount), ref: r.ref ?? '' })),
+      partyType: d.party_type === 'person' ? 'person' : 'company',
     };
   });
 }
@@ -453,6 +474,7 @@ export interface PickedVendor {
   tel: string;
   addrText: string;
   creditDays: number;
+  type: 'person' | 'company';
 }
 
 /**
@@ -474,6 +496,7 @@ export async function pickVendorById(id: string): Promise<PickedVendor | null> {
       tel: r.tel,
       addrText: r.addr_text || '',
       creditDays: Number(r.credit_days),
+      type: r.type === 'company' ? 'company' : 'person',
     };
   });
 }
@@ -499,6 +522,7 @@ export async function searchVendors(q: string, limit = 15): Promise<PickedVendor
       tel: r.tel,
       addrText: r.addr_text || '',
       creditDays: Number(r.credit_days),
+      type: r.type === 'company' ? 'company' as const : 'person' as const,
     }));
   });
 }

@@ -33,6 +33,8 @@ export default async function NewBuyPage({
     partyTaxId: vendor?.taxId ?? '',
     partyTel: vendor?.tel ?? '',
     partyAddrText: vendor?.addrText ?? '',
+    /* ภ.ง.ด.3 หรือ 53 — ตามทะเบียนผู้ขาย · ไม่ได้เปิดจากทะเบียน = นิติบุคคลเหมือนเดิม (purchases.ts) */
+    partyType: vendor?.type ?? 'company',
     refDocNo: '',
     discount: 0,
     vatMode: kind === 'PO' ? 'ex' : 'none',
