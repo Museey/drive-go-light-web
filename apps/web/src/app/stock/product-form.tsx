@@ -7,6 +7,7 @@ import { useFormStatus } from 'react-dom';
 import Link from 'next/link';
 import { saveProductAction } from './actions';
 import type { FormResult } from '@/lib/mutate';
+import { HIDDEN_COST } from '@/lib/perms';
 import { PIC_EDGE } from '@/lib/pics-core';
 import { shrinkInto } from '@/components/pic-shrink';
 import type { Category, ProductRow, ProductSupplier } from '@/lib/products';
@@ -162,8 +163,10 @@ function NewProductPic({ state }: { state: FormResult }) {
 }
 
 export function ProductForm({
-  product, categories, presetBarcode, suppliers, returnTo,
+  product, categories, presetBarcode, suppliers, returnTo, seeCost = true,
 }: {
+  /** สิทธิ์ "เห็นต้นทุนสินค้า / ราคาซื้อ" — ไม่มี = สินค้าเดิมไม่แสดงราคาซื้อล่าสุด และบันทึกแล้วไม่แตะค่าเดิม */
+  seeCost?: boolean;
   /** แก้ไขแล้วกลับหน้าที่กดแก้ไขมา — เซิร์ฟเวอร์กรองซ้ำด้วย safeBack */
   returnTo?: string;
   product: ProductRow | null;
@@ -259,12 +262,20 @@ export function ProductForm({
           </select>
           <NewCategoryBox show={categoryId === '__new__'} />
         </div>
-        <div className="field">
-          <label htmlFor="lastCost">ราคาซื้อล่าสุด (บาท)</label>
-          <input className="in mono" id="lastCost" name="lastCost" inputMode="decimal"
-                 defaultValue={v('lastCost', product?.lastCost ?? 0)} />
-          <span className="hint">"ราคาซื้อครั้งนี้" กรอกที่ใบซื้อ</span>
-        </div>
+        {seeCost || isNew ? (
+          <div className="field">
+            <label htmlFor="lastCost">ราคาซื้อล่าสุด (บาท)</label>
+            <input className="in mono" id="lastCost" name="lastCost" inputMode="decimal"
+                   defaultValue={v('lastCost', product?.lastCost ?? 0)} />
+            <span className="hint">"ราคาซื้อครั้งนี้" กรอกที่ใบซื้อ</span>
+          </div>
+        ) : (
+          <div className="field">
+            <label>ราคาซื้อล่าสุด (บาท)</label>
+            <input className="in mono" value={HIDDEN_COST} readOnly disabled aria-label="ราคาซื้อล่าสุด (ซ่อน)" />
+            <span className="hint">ซ่อนตามสิทธิ์ "เห็นต้นทุนสินค้า / ราคาซื้อ" — บันทึกแล้วราคาเดิมไม่เปลี่ยน</span>
+          </div>
+        )}
         <div className="field">
           <label>ราคาขาย A / B / C</label>
           <div className="row-fields f3 gap-6">

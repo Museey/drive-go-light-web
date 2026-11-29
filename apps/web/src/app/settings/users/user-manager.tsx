@@ -81,9 +81,11 @@ function PermTable({ user }: { user: StaffUser | null }) {
     () => Object.fromEntries(PERM_KEYS.map((k) => [k, on(k)])),
   );
 
-  /* ผู้ใช้ใหม่เปิดทุกแท็บของเมนูที่ให้สิทธิ์ · ผู้ใช้เดิมอ่านจากที่บันทึกไว้ */
+  /* ผู้ใช้ใหม่เปิดทุกแท็บของเมนูที่ให้สิทธิ์ ยกเว้นเงินเดือน (06.5) · ผู้ใช้เดิมอ่านจากที่บันทึกไว้
+     เงินเดือนต้องติ๊กให้ตรง ๆ เท่านั้น (perms.ts canTab) — ฟอร์มเดิมติ๊กไว้ให้ พนักงานใหม่เลยเห็นเงินเดือนทุกคน
+     ถ้าเจ้าของไม่ได้เอาออกเอง (พบตอนตรวจคู่มือ 29 พ.ย. 2569) */
   const seen = (k: PermKey, sub: string) =>
-    user ? canTab({ role: 'staff', perms: user.perms }, k, sub) : true;
+    user ? canTab({ role: 'staff', perms: user.perms }, k, sub) : !(k === 'finance' && sub === 'payroll');
   const editable = (k: PermKey, sub: string) =>
     user ? user.perms.edit?.[`${k}.${sub}`] !== false : true;
   const exportable = (k: PermKey, sub: string) =>
@@ -95,8 +97,9 @@ function PermTable({ user }: { user: StaffUser | null }) {
         <label>สิทธิ์การเห็นข้อมูลสำคัญ</label>
         <div className="note" style={{ marginBottom: 8 }}>
           <label className="tag-row" style={{ fontSize: '0.875rem' }}>
+            {/* พนักงานใหม่ไม่ติ๊กไว้ให้ — ต้นทุนเป็นความลับของร้าน ให้เจ้าของเลือกเปิดเอง */}
             <input type="checkbox" name="perm_cost"
-                   defaultChecked={user ? user.perms.cost !== false : true} />
+                   defaultChecked={user ? user.perms.cost !== false : false} />
             <b>เห็นต้นทุนสินค้า / ราคาซื้อ</b>
           </label>
           <div style={{ fontSize: '0.875rem', marginTop: 6, lineHeight: 1.7 }}>
