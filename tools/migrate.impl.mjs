@@ -81,6 +81,9 @@ export const FRESH_FILES = new Set([
   /* 044 ด้วยเหตุผลเดียวกับ 038/039 — เพิ่มคอลัมน์ให้ ops.payment_requests (ไม่มีคู่ใน 001/002)
      นิยาม submit_signup กับ prune_requests ทับของ 038 และ grant_app ทับของ 039 · ต้องอยู่ท้ายสุด */
   '044_signup_line.sql',
+  /* 045 ด้วยเหตุผลเดียวกับ 044 — ตารางปุ่มของ LINE และคอลัมน์ใหม่ของ ops.operators / ops.payment_requests ไม่มีคู่ใน 001/002
+     ย้ายเนื้อ decide_request (038) ไป decide_request_core · prune_requests กับ grant_app ทับของ 044 · ต้องอยู่ท้ายสุด */
+  '045_line_approve.sql',
 ]);
 
 /**

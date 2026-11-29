@@ -4,7 +4,8 @@ import { revalidatePath } from 'next/cache';
 import {
   appUrl, newSetupToken, opsSetupUrl, requireOperator, shopSetupUrl,
 } from '@/lib/ops-auth';
-import { lineConfigured, pushLine } from '@/lib/line';
+import { lineSendOpsCodeUrl } from '@/lib/line-team-core';
+import { sendToApplicant, startOperatorLineLink, unlinkOperatorLine } from '@/lib/ops-line';
 import { lineApprovedText, lineRejectedText } from '@/lib/signup-core';
 import {
   addOperator, approveRenewalRequest, decideRequest, getRequestLine, issueOwnerReset,
@@ -161,6 +162,34 @@ export async function toggleOperatorAction(operatorId: string, active: boolean):
   revalidatePath('/ops/operators');
 }
 
+/** รหัสเชื่อม LINE ที่เพิ่งออก — แสดงครั้งเดียว ฐานเก็บแค่ hash (045) */
+export interface LineLinkResult extends FormResult {
+  code?: string;
+  /** ลิงก์เปิดแชต @drivego พร้อมข้อความรหัส */
+  url?: string;
+  expiresAt?: string;
+}
+
+/**
+ * ออกรหัสเชื่อม LINE ให้ตัวเอง — ส่งรหัสนี้เข้าแชตของบัญชีทางการภายใน 10 นาที
+ * เชื่อมแล้วจะได้แจ้งเตือนใบสมัครใหม่และกดอนุมัติจากใน LINE ได้ · เชื่อมให้คนอื่นไม่ได้
+ */
+export async function startLineLinkAction(_prev: LineLinkResult, _fd: FormData): Promise<LineLinkResult> {
+  const s = await requireOperator();
+  try {
+    const r = await startOperatorLineLink(s);
+    return { ok: true, code: r.code, url: lineSendOpsCodeUrl(r.code), expiresAt: r.expiresAt };
+  } catch (err) {
+    return { error: err instanceof Error ? err.message : 'ออกรหัสไม่สำเร็จ' };
+  }
+}
+
+export async function unlinkLineAction(): Promise<void> {
+  const s = await requireOperator();
+  await unlinkOperatorLine(s);
+  revalidatePath('/ops/operators');
+}
+
 /** ผลการตัดสินใบสมัคร — ลิงก์ตั้งรหัสผ่าน (เมื่ออนุมัติ) และผลการส่งให้ผู้สมัครทาง LINE (044) */
 export interface RequestResult extends LinkResult {
   /** ข้อความเดียวกับที่ส่งทาง LINE — ส่งไม่ได้ก็ให้ทีมคัดลอกไปส่งเอง */
@@ -171,27 +200,13 @@ export interface RequestResult extends LinkResult {
 }
 
 /**
- * ส่งข้อความหาผู้สมัครทาง LINE แล้วจดผลไว้ที่ใบสมัคร
- *
- * **ส่งไม่ได้ไม่ถือว่างานล้ม** — ตอนที่เรียกตัวนี้ อู่ถูกเปิด (หรือใบถูกปฏิเสธ) ไปแล้วและย้อนไม่ได้
- * ลิงก์กับข้อความยังอยู่บนจอให้ทีมส่งเอง จึงไม่โยนออกไปไม่ว่ากรณีใด
+ * ส่งข้อความหาผู้สมัครทาง LINE แล้วจดผลไว้ที่ใบสมัคร — ตัวส่งกลางอยู่ที่ lib/ops-line.ts
+ * (ทางกดปุ่มใน LINE ใช้ตัวเดียวกัน ต่างกันแค่วิธีจดผล) · ส่งไม่ได้ไม่ถือว่างานล้ม ไม่โยนออก
  */
-async function notifyApplicant(
+const notifyApplicant = (
   s: Awaited<ReturnType<typeof requireOperator>>, id: string, line: RequestLine | null, message: string,
-): Promise<Pick<RequestResult, 'line' | 'lineError'>> {
-  try {
-    if (!line?.lineUserId) return { line: 'unlinked' };
-    if (!lineConfigured()) {
-      await markRequestNotified(s, id, 'ยังไม่ได้ตั้งค่า LINE บนเซิร์ฟเวอร์');
-      return { line: 'unconfigured' };
-    }
-    const err = await pushLine(line.lineUserId, message);
-    await markRequestNotified(s, id, err);
-    return err ? { line: 'failed', lineError: err } : { line: 'sent' };
-  } catch (err) {
-    return { line: 'failed', lineError: err instanceof Error ? err.message : String(err) };
-  }
-}
+): Promise<Pick<RequestResult, 'line' | 'lineError'>> =>
+  sendToApplicant(line?.lineUserId ?? null, message, (error) => markRequestNotified(s, id, error));
 
 /**
  * อนุมัติหรือปฏิเสธคำขอที่แนบสลิป — ฐานข้อมูลล็อกแถวและตรวจสถานะเอง กดซ้ำสองคนพร้อมกันได้อู่เดียว

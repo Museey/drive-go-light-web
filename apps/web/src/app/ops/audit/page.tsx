@@ -17,6 +17,7 @@ function detailOf(action: string, d: Record<string, unknown>): string {
   if (action === 'approve_request' && d.amount) parts.push(`รับ ${d.amount} บาท`);
   if (action === 'approve_request' && d.to) parts.push(`ใช้ได้ถึง ${String(d.to).slice(0, 10)}`);
   if (action === 'reject_request' && d.reason) parts.push(String(d.reason));
+  if ((action === 'approve_request' || action === 'reject_request') && d.via === 'line') parts.push('กดจากใน LINE');
   if (action === 'set_max_users') {
     parts.push(d.max_users === null ? 'ไม่จำกัด' : `${d.max_users} ที่นั่ง`);
   }
