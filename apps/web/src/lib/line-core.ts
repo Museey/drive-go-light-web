@@ -63,3 +63,43 @@ export function linePostbackEvents(body: unknown): LinePostbackEvent[] {
   }
   return out.slice(0, 20);
 }
+
+/** ชนิดข้อความที่น้องไลท์แยกการตอบ (046) — นอกจากนี้ (เสียง วิดีโอ ไฟล์ ตำแหน่ง) รวมเป็น other */
+export type LineMessageKind = 'text' | 'image' | 'sticker' | 'other';
+
+export interface LineMessageEvent {
+  userId: string;
+  replyToken: string;
+  kind: LineMessageKind;
+  /** ข้อความที่พิมพ์ (kind = text) — ตัดที่ 1,000 ตัวอักษร */
+  text: string;
+  /** เลขข้อความของ LINE — ใช้ดึงรูป (kind = image) */
+  messageId: string;
+}
+
+/**
+ * ข้อความทุกชนิดจากแชตหนึ่งต่อหนึ่ง ตามลำดับที่ LINE ส่งมา (046 — น้องไลท์)
+ * ข้อความในกลุ่มไม่รับเหตุผลเดียวกับ lineTextEvents
+ */
+export function lineMessageEvents(body: unknown): LineMessageEvent[] {
+  const events = (body as { events?: unknown })?.events;
+  if (!Array.isArray(events)) return [];
+  const out: LineMessageEvent[] = [];
+  for (const e of events) {
+    const userId = e?.source?.type === 'user' ? e?.source?.userId : null;
+    if (e?.type !== 'message' || typeof e?.message?.type !== 'string') continue;
+    if (typeof userId !== 'string' || !/^U[0-9a-f]{32}$/.test(userId)) continue;
+    const t = e.message.type;
+    const kind: LineMessageKind = t === 'text' || t === 'image' || t === 'sticker' ? t : 'other';
+    const id = typeof e.message.id === 'string' && /^\d{1,30}$/.test(e.message.id) ? e.message.id : '';
+    if (kind === 'image' && !id) continue;
+    out.push({
+      userId,
+      replyToken: typeof e.replyToken === 'string' ? e.replyToken : '',
+      kind,
+      text: kind === 'text' ? String(e.message.text ?? '').slice(0, 1000) : '',
+      messageId: id,
+    });
+  }
+  return out.slice(0, 20);
+}

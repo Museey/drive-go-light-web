@@ -84,6 +84,8 @@ export const FRESH_FILES = new Set([
   /* 045 ด้วยเหตุผลเดียวกับ 044 — ตารางปุ่มของ LINE และคอลัมน์ใหม่ของ ops.operators / ops.payment_requests ไม่มีคู่ใน 001/002
      ย้ายเนื้อ decide_request (038) ไป decide_request_core · prune_requests กับ grant_app ทับของ 044 · ต้องอยู่ท้ายสุด */
   '045_line_approve.sql',
+  /* 046 ด้วยเหตุผลเดียวกับ 045 — ตารางของน้องไลท์ในสคีมา ops ไม่มีคู่ใน 001/002 · grant_app ทับของ 045 · ต้องอยู่ท้ายสุด */
+  '046_help_bot.sql',
 ]);
 
 /**

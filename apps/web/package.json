@@ -12,6 +12,7 @@
     "line-mock": "node e2e/line-mock.mjs"
   },
   "dependencies": {
+    "@anthropic-ai/sdk": "1.8.0",
     "@drivegolight/core": "0.1.0",
     "@drivegolight/importer": "0.1.0",
     "next": "^15.1.3",

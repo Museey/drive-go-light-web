@@ -88,6 +88,25 @@ async function post(path: string, token: string, body: unknown): Promise<{ statu
   }
 }
 
+/** GET ที่ต้องใช้โทเคน — ดึงรูปและชื่อโปรไฟล์ (046) · ลองซ้ำเมื่อ 401 แบบเดียวกับ call() */
+async function getWithToken(url: string, timeoutMs: number): Promise<Response | string> {
+  const once = async (token: string): Promise<Response | string> => {
+    try {
+      return await fetch(url, { headers: { authorization: `Bearer ${token}` }, signal: AbortSignal.timeout(timeoutMs) });
+    } catch (err) {
+      return `ต่อ LINE ไม่ได้: ${err instanceof Error ? err.message : String(err)}`;
+    }
+  };
+  const t = await accessToken();
+  if ('error' in t) return t.error;
+  const first = await once(t.token);
+  if (typeof first === 'string' || first.status !== 401 || !t.stateless) return first;
+  forgetLineToken();
+  const again = await accessToken();
+  if ('error' in again) return again.error;
+  return once(again.token);
+}
+
 async function call(path: string, body: unknown): Promise<string | null> {
   const t = await accessToken();
   if ('error' in t) return t.error;
@@ -121,3 +140,34 @@ export const pushLine = (userId: string, text: string): Promise<string | null> =
 
 export const replyLine = (replyToken: string, text: string): Promise<string | null> =>
   replyLineMessages(replyToken, plain(text));
+
+/* ------------------------------------------------------------------ น้องไลท์ (046) */
+
+/** รูปและไฟล์ที่ลูกค้าส่งมาอยู่อีกโดเมนหนึ่งของ LINE · ทดสอบใช้ปลายทางเดียวกับ LINE_API_BASE */
+const dataBase = (): string =>
+  process.env.LINE_DATA_API_BASE?.trim() || process.env.LINE_API_BASE?.trim() || 'https://api-data.line.me';
+
+/** จุด "กำลังพิมพ์…" ในแชตของคนนั้น (5–60 วินาที ทีละ 5) — หายเองเมื่อบอตตอบ · ไม่นับโควตา */
+export const startLineLoading = (userId: string, seconds = 30): Promise<string | null> =>
+  call('/v2/bot/chat/loading/start', { chatId: userId, loadingSeconds: Math.min(60, Math.max(5, Math.round(seconds / 5) * 5)) });
+
+/** ดึงรูปที่ลูกค้าส่งมา — คืนไบต์ หรือข้อความบอกเหตุ (ไม่โยน) · ใหญ่เกิน maxBytes ไม่อ่านทั้งก้อน */
+export async function getLineContent(messageId: string, maxBytes: number): Promise<{ bytes: Buffer } | { error: string }> {
+  if (!/^\d{1,30}$/.test(messageId)) return { error: 'เลขข้อความไม่ถูกต้อง' };
+  const res = await getWithToken(`${dataBase()}/v2/bot/message/${messageId}/content`, 15_000);
+  if (typeof res === 'string') return { error: res };
+  if (!res.ok) return { error: `LINE ตอบ ${res.status}` };
+  const size = Number(res.headers.get('content-length') ?? 0);
+  if (size > maxBytes) return { error: 'รูปใหญ่เกินไป' };
+  const bytes = Buffer.from(await res.arrayBuffer());
+  return bytes.length > maxBytes ? { error: 'รูปใหญ่เกินไป' } : { bytes };
+}
+
+/** ชื่อที่แสดงใน LINE ของลูกค้า — ให้ทีมหาแชตใน OA Manager เจอ · ไม่ได้ = '' · ไม่เก็บที่ไหน */
+export async function lineDisplayName(userId: string): Promise<string> {
+  if (!/^U[0-9a-f]{32}$/.test(userId)) return '';
+  const res = await getWithToken(`${apiBase()}/v2/bot/profile/${userId}`, 8000);
+  if (typeof res === 'string' || !res.ok) return '';
+  const j = await res.json().catch(() => null) as { displayName?: unknown } | null;
+  return typeof j?.displayName === 'string' ? j.displayName.slice(0, 60) : '';
+}

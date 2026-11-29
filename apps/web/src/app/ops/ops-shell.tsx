@@ -22,6 +22,7 @@ export function OpsShell({
     ['/ops', 'อู่ทั้งหมด'],
     ['/ops/requests', 'คำขอรออนุมัติ'],
     ['/ops/operators', 'ผู้ให้บริการ'],
+    ['/ops/help', 'น้องไลท์'],
     ['/ops/errors', 'ข้อผิดพลาด'],
     ['/ops/audit', 'บันทึกการใช้งาน'],
   ];

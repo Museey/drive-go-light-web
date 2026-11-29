@@ -81,6 +81,16 @@ services:
       - key: LINE_CHANNEL_ACCESS_TOKEN
         sync: false
 
+      # น้องไลท์ ผู้ช่วยตอบคำถามทาง LINE (PLAN-help-chat-2569-11-29.md · ไมเกรชัน 046)
+      # ไม่ตั้ง = น้องไลท์ปิด เว็บฮุกตอบเฉพาะรหัส DGL-/OPS- แบบเดิม · ผู้ใช้สร้าง key ใน Anthropic Console แล้วใส่เอง
+      # ตั้งเพดานใช้จ่ายรายเดือนใน Anthropic Console ด้วย · เพดานจำนวนคำถามปรับได้สองตัวด้านล่าง
+      - key: ANTHROPIC_API_KEY
+        sync: false
+      - key: HELP_PER_USER_DAILY
+        value: "30"
+      - key: HELP_DAILY_LIMIT
+        value: "300"
+
   # ล้างข้อผิดพลาดที่เกิน 90 วัน ให้ตรงกับที่หน้านโยบายข้อมูลส่วนบุคคลบอกไว้
   # ใช้ connection ของผู้ดูแล เพราะ role ของแอปตั้งใจให้ลบไม่ได้
   - type: cron
