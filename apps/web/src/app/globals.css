@@ -662,6 +662,11 @@ table.doc tr.fill td {
   .paper.doc2 table.doc { table-layout: fixed; }
   .paper.doc2 table.doc td:nth-child(2), .paper.doc2 table.doc td:nth-child(3) { overflow-wrap: anywhere; }
 }
+/* วัดแผ่นแบบตอนพิมพ์บนจอ (doc-sheets.tsx · useFitPages) — ใส่ที่ html ชั่วขณะตอนวัด แล้วถอดออกทันที
+   ค่าเท่ากฎ @media print ด้านล่าง: กว้าง A4 · ขอบ 16/10/6 มม. · สูงอย่างน้อย 296.5 มม. · ระยะเหนือลายเซ็น/แถบท้าย */
+html.paper-measure .printview .paper.doc2 { width: 210mm; min-height: 296.5mm; padding: 16mm 10mm 6mm; border: 0; box-sizing: border-box; }
+html.paper-measure .printview .paper.doc2 .sign { margin-top: .5rem; }
+html.paper-measure .printview .paper.doc2 .brandfoot { margin-top: .3125rem; }
 /* ใบเสนอราคา: อาการที่แจ้ง/ตรวจพบ — จอแคบซ้อนกัน · แท็บเล็ตขึ้นไปและตอนพิมพ์ (A4 กว้าง 794px) วางคู่กัน */
 .paper .qt-sym { display: grid; grid-template-columns: minmax(0, 1fr); gap: 0 .5rem; }
 @media (min-width: 768px) { .paper .qt-sym { grid-template-columns: 1fr 1fr; } }

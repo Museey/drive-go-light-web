@@ -55,6 +55,8 @@ async function setItems(docId: string, n: number, mixed: boolean): Promise<void>
 /** ความสูงของทุกแผ่น (มม.) · รายการต่อแผ่น · จำนวนหน้า PDF ที่ออกจากเครื่องพิมพ์จริง */
 async function printed(page: Page, docId: string) {
   await page.goto(`/income/${docId}/print`);
+  /* หน้าพิมพ์วัดแผ่นจริงบนจอก่อน (doc-sheets.tsx · useFitPages) แล้วผู้ใช้ถึงกดพิมพ์ — รอให้วัดเสร็จเหมือนกัน */
+  await expect(page.locator('.printview[data-fit="done"]')).toBeVisible();
   await page.emulateMedia({ media: 'print' });
   const sheets = await page.locator('.paper').evaluateAll((els) => els.map((el) => ({
     mm: Math.round(el.getBoundingClientRect().height * 25.4 / 96 * 10) / 10,
@@ -71,6 +73,9 @@ test.describe.serial('ใบเสนอราคาเต็มแผ่น A4'
     docId = await db((c) => c.query(
       `select d.id from documents d where d.kind = 'QT' and d.status <> 'void' and d.purged_at is null
           and (select count(*) from doc_items i where i.doc_id = d.id) between 1 and 3
+          /* หัวใบขนาดทั่วไป (ที่อยู่ไม่เกินสองบรรทัด · อาการสั้น) — "9 รายการหน้าเดียว" ถามถึงใบแบบนี้ */
+          and length(d.party_addr_text) <= 80 and length(array_to_string(d.complaints || d.findings, '')) <= 80
+          and coalesce(d.vehicle->>'other', '') = ''
         order by d.doc_no limit 1`)).then((r) => r.rows[0]?.id ?? '');
   });
   test.afterAll(async () => { if (docId) await setItems(docId, 1, false); });
@@ -92,6 +97,25 @@ test.describe.serial('ใบเสนอราคาเต็มแผ่น A4'
     expect(r.sheets).toHaveLength(2);
     expect(r.pages).toBe(2);
   });
+
+  /* อู่ส่งภาพ (10 ธ.ค. 2569): ใบเสนอราคา 10 รายการ ช่องเซ็นชื่อตกไปอีกหน้า — หัวใบสูงกว่าที่ตัวประเมินคิด
+     จำลองด้วยการดันหัวกระดาษให้สูงขึ้นที่ตัวประเมินไม่รู้ หน้าพิมพ์ต้องวัดแผ่นจริงแล้วเลื่อนรายการลงหน้าถัดไปเอง */
+  for (const extra of ['14mm', '40mm']) {
+    test(`หัวใบสูงเกินที่ประเมิน ${extra}: วัดแผ่นจริงแล้วเลื่อนรายการ ลายเซ็นไม่ตกหน้า`, async ({ page }) => {
+      test.skip(!docId, 'ไม่มีใบเสนอราคาในฐานทดสอบ');
+      await setItems(docId, 9, false);
+      await page.addInitScript((x) => {
+        document.addEventListener('DOMContentLoaded', () => {
+          const s = document.createElement('style');
+          s.textContent = `.doc-head { padding-bottom: ${x} !important; }`;
+          document.head.appendChild(s);
+        });
+      }, extra);
+      const r = await printed(page, docId);
+      expect(r.pages, 'แต่ละแผ่นออกมาหนึ่งหน้าพอดี').toBe(r.sheets.length);
+      expect(r.sheets.slice(0, r.sheets.length / 2).reduce((a, s) => a + s.items, 0)).toBe(9);
+    });
+  }
 
   for (const n of [12, 30, 70]) {
     test(`${n} รายการ ชื่อ/รหัส/หน่วยยาวปนกัน: ทุกแผ่นไม่ล้น A4 · หน้า PDF เท่าจำนวนแผ่น · หน้าแรกเกิน 8 รายการ`, async ({ page }) => {
