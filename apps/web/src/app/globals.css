@@ -669,7 +669,7 @@ html.paper-measure .printview .paper.doc2 .sign { margin-top: .5rem; }
 html.paper-measure .printview .paper.doc2 .brandfoot { margin-top: .3125rem; }
 /* ใบเสนอราคา: อาการที่แจ้ง/ตรวจพบ — จอแคบซ้อนกัน · แท็บเล็ตขึ้นไปและตอนพิมพ์ (A4 กว้าง 794px) วางคู่กัน */
 .paper .qt-sym { display: grid; grid-template-columns: minmax(0, 1fr); gap: 0 .5rem; }
-@media (min-width: 768px) { .paper .qt-sym { grid-template-columns: 1fr 1fr; } }
+@media print, (min-width: 768px) { .paper .qt-sym { grid-template-columns: 1fr 1fr; } }
 
 .sign { display: flex; gap: 1.625rem; margin-top: .75rem; }
 .sign div { flex: 1; text-align: center; font-size: .875rem; }
@@ -736,6 +736,9 @@ html.paper-measure .printview .paper.doc2 .brandfoot { margin-top: .3125rem; }
   /* แผ่นเอกสารสูงเท่า A4 — ตาราง (ข้างบน) ยืดเติมบรรทัดว่างจนเต็ม · ต่ำกว่า 297 มม. ครึ่งมิลลิเมตร
      กันเศษปัดของเบราว์เซอร์ดันแผ่นล้นเป็นหน้าว่าง · ใช้ min-height ใบที่เนื้อหาเกินแผ่นจึงยังขึ้นหน้าต่อตามเดิม */
   .printview .paper.doc2 { min-height: 296.5mm; }
+  /* แผ่นกว้าง A4 เสมอ — หน้ากระดาษที่แคบกว่า (ตั้ง "พอดีพื้นที่ที่พิมพ์ได้" · ขอบเครื่องพิมพ์) เบราว์เซอร์ย่อทั้งแผ่นลงตามสัดส่วน
+     ผังและการแบ่งหน้าจึงเหมือน A4 เต็มแผ่นทุกครั้ง ความสูงก็ย่อตามจนพอดีพื้นที่ (วัดจาก PDF แล้ว) */
+  .printview .paper.doc2 { width: 210mm; max-width: none; }
 }
 
 /* =====================================================================
@@ -1548,7 +1551,7 @@ table.hist.fit.cust td, table.hist.fit.cust th { vertical-align: middle; }
 .paper .box.party2 h4 { margin-bottom: .25rem; }
 .paper .box.party2 .kv b { min-width: 0; margin-right: 2px; white-space: nowrap; }
 .paper .box.party2 .kv span { margin-right: .625rem; }
-@media (min-width: 768px) { .paper .box.party2 { grid-template-columns: 1fr 1fr; } }
+@media print, (min-width: 768px) { .paper .box.party2 { grid-template-columns: 1fr 1fr; } }
 
 /* ---------- ลูกค้าบนเอกสาร: ที่อยู่ | โทร (ที่อยู่กว้าง 2 เท่า) ---------- */
 .row-fields.addr-tel { grid-template-columns: minmax(0, 1fr); }
@@ -1664,7 +1667,9 @@ table.hist.fit.cust td, table.hist.fit.cust th { vertical-align: middle; }
 .paper.intake.doc2 .ihead { grid-template-columns: minmax(0, 1fr); }
 .paper.intake.doc2 .ihead .date { text-align: left; white-space: normal; }
 .paper.intake.doc2 .itop { grid-template-columns: minmax(0, 1fr); }
-@media (min-width: 768px) {
+/* ตอนพิมพ์ใช้ผัง A4 เสมอ แม้หน้ากระดาษแคบกว่า 768px — Edge/Chrome ตั้ง "พอดีพื้นที่ที่พิมพ์ได้" จัดหน้าในพื้นที่หักขอบเครื่องพิมพ์
+   (A4 หัก 4–6 มม. ต่อด้าน ≈ 750–760px) กฎจอแคบหลุดมาตอนพิมพ์ ใบสูงขึ้นจนลายเซ็นตกหน้า (อู่ส่งภาพ 10 ธ.ค. 2569) */
+@media print, (min-width: 768px) {
   .paper.doc2 .doc-head { flex-wrap: nowrap; }
   .paper.doc2 .doc-meta { min-width: 14.25rem; }
   .paper.doc2 .tail2, .paper.doc2 .sumrow, .paper.doc2 .sign { flex-wrap: nowrap; }

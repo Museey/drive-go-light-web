@@ -117,6 +117,25 @@ test.describe.serial('ใบเสนอราคาเต็มแผ่น A4'
     });
   }
 
+  /* อู่ส่งภาพหน้าต่างพิมพ์ของ Edge (10 ธ.ค. 2569): Scale = "Fit to printable area" — เบราว์เซอร์จัดหน้าในพื้นที่
+     ที่เครื่องพิมพ์พิมพ์ได้ (A4 หักขอบเครื่อง) ซึ่งแคบกว่า 768px กฎจอแคบหลุดมา ใบสูงขึ้น ลายเซ็นตกหน้า
+     หน้ากระดาษขนาดนั้นต้องได้จำนวนหน้าเท่า A4 เต็มแผ่น (แผ่นกว้าง 210 มม. เสมอ เบราว์เซอร์ย่อลงตามสัดส่วน) */
+  for (const [label, w, h] of [['หักขอบเครื่อง 4.2 มม.', '201.6mm', '288.6mm'], ['หักขอบเครื่อง 6.35 มม.', '197.3mm', '284.3mm']]) {
+    test(`พอดีพื้นที่ที่พิมพ์ได้ (${label}): 10 รายการยังหน้าเดียว ลายเซ็นไม่ตกหน้า · กล่องอาการวางคู่กัน`, async ({ page }) => {
+      test.skip(!docId, 'ไม่มีใบเสนอราคาในฐานทดสอบ');
+      await setItems(docId, 10, false);
+      await page.goto(`/income/${docId}/print`);
+      await expect(page.locator('.printview[data-fit="done"]')).toBeVisible();
+      const sheets = await page.locator('.paper').count();
+      const pdf = await page.pdf({ width: w, height: h, preferCSSPageSize: false });
+      expect((pdf.toString('latin1').match(/\/Type\s*\/Page[^s]/g) ?? []).length).toBe(sheets);
+      await page.setViewportSize({ width: 760, height: 1100 });
+      await page.emulateMedia({ media: 'print' });
+      const cols = await page.locator('.paper .qt-sym').first().evaluate((el) => getComputedStyle(el).gridTemplateColumns.split(' ').length);
+      expect(cols, 'ตอนพิมพ์ใช้ผัง A4 แม้หน้ากระดาษแคบกว่า 768px').toBe(2);
+    });
+  }
+
   for (const n of [12, 30, 70]) {
     test(`${n} รายการ ชื่อ/รหัส/หน่วยยาวปนกัน: ทุกแผ่นไม่ล้น A4 · หน้า PDF เท่าจำนวนแผ่น · หน้าแรกเกิน 8 รายการ`, async ({ page }) => {
       test.skip(!docId, 'ไม่มีใบเสนอราคาในฐานทดสอบ');
