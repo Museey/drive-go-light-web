@@ -46,7 +46,16 @@ export async function planWith(c: Db): Promise<string | null> {
   return (rows[0]?.plan as string | undefined) ?? null;
 }
 
+/**
+ * ฟีเจอร์ Light Plus เปิดให้ทุกอู่ ไม่คิดเงินเพิ่ม (ทีมตัดสิน 10 ธ.ค. 2569 — "เป็นพื้นฐานที่ต้องมี")
+ * เงินเดือน/พนักงาน · นัดหมาย · เอกสารภาษี ใช้ได้ทุกอู่ รวมอู่ที่ยังทดลองใช้
+ * แพ็กเกจในตาราง subscriptions ยังเก็บตามเดิม — ถ้าวันหลังจะขายแยก ตั้งค่านี้เป็น false
+ * ทุกจุดที่เคยปิดประตูกลับมาทำงานทันที (assertPlusWith · การ์ดชวนอัปเกรด · หน้าลิขสิทธิ์)
+ */
+export const PLUS_FOR_EVERY_SHOP = true;
+
 export async function plusWith(c: Db): Promise<boolean> {
+  if (PLUS_FOR_EVERY_SHOP) return true;
   return isPlusPlan(await planWith(c));
 }
 

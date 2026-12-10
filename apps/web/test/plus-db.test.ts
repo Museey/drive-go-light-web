@@ -24,7 +24,7 @@ import {
   addMissingToRunWith, createRunWith, getRunWith, listEmployeesWith, listRunsWith, nextEmployeeCodeWith,
   removeRunItemWith, saveEmployeeWith, saveRunWith, setEmployeeActiveWith, type EmployeeInput,
 } from '../src/lib/payroll-core';
-import { assertPlusWith, PLAN_LIGHT, PLAN_PLUS, PlusRequiredError, plusWith } from '../src/lib/plan-core';
+import { assertPlusWith, isPlusPlan, PLAN_LIGHT, PLAN_PLUS, planWith, PLUS_FOR_EVERY_SHOP, plusWith } from '../src/lib/plan-core';
 import { previewBackup, restoreIntoTenant, wipeTenantData } from '../src/lib/restore-core';
 import { exportBackupWith } from '../src/lib/backup';
 import {
@@ -79,41 +79,31 @@ describe.skipIf(!DB_URL)('DriveGo Light Plus กับฐานข้อมู�
       `insert into subscriptions (tenant_id, plan, started_on, expires_on)
        values ($1, $2, current_date, current_date + $3::int)`, [tenant, plan, days]);
 
-    it('อู่ที่ยังทดลองใช้ (ไม่มีแถว subscriptions) เป็น Light — ตัวปิดประตูโยนข้อความชวนอัปเกรด', async () => {
+    /* ทีมตัดสิน 10 ธ.ค. 2569: ฟีเจอร์ Plus เปิดให้ทุกอู่ (PLUS_FOR_EVERY_SHOP) — แพ็กเกจในตารางไม่มีผลกับการใช้งาน */
+    it('เปิดให้ทุกอู่: ทดลองใช้ · Light · Plus · อู่อื่น — ใช้ฟีเจอร์ Plus ได้ทั้งหมด ตัวปิดประตูไม่โยน', async () => {
+      expect(PLUS_FOR_EVERY_SHOP).toBe(true);
       await admin.query(`delete from subscriptions`);
-      expect(await plusWith(app)).toBe(false);
-      await expect(assertPlusWith(app)).rejects.toBeInstanceOf(PlusRequiredError);
-      await expect(assertPlusWith(app)).rejects.toThrow('Light Plus');
-    });
-
-    it('แพ็กเกจ Light ไม่ใช่ Plus', async () => {
-      await sub(mine, PLAN_LIGHT, 100);
-      expect(await plusWith(app)).toBe(false);
-    });
-
-    it('บันทึกแพ็กเกจ Plus ที่หมดอายุช้ากว่า — เป็น Plus ทันที', async () => {
-      await sub(mine, PLAN_PLUS, 200);
       expect(await plusWith(app)).toBe(true);
       await expect(assertPlusWith(app)).resolves.toBeUndefined();
-    });
-
-    it('แพ็กเกจ Plus ของอู่อื่นไม่ทำให้อู่เราเป็น Plus และกลับกัน (RLS)', async () => {
-      await admin.query(`delete from subscriptions`);
-      await sub(theirs, PLAN_PLUS, 300);
-      expect(await plusWith(app)).toBe(false);
+      await sub(mine, PLAN_LIGHT, 100);
+      expect(await plusWith(app)).toBe(true);
+      await sub(mine, PLAN_PLUS, 200);
+      expect(await plusWith(app)).toBe(true);
       await as(theirs);
       expect(await plusWith(app)).toBe(true);
       await as(mine);
     });
 
-    it('ลดแพ็กเกจ — แถว Light ที่หมดอายุช้ากว่าแถว Plus ทำให้กลับเป็น Light', async () => {
+    it('แพ็กเกจในตารางยังอ่านได้ตามเดิม (เผื่อวันหลังขายแยก) — แถวที่หมดอายุช้าที่สุด · แยกตามอู่ (RLS)', async () => {
+      await admin.query(`delete from subscriptions`);
+      expect(await planWith(app)).toBeNull();
+      await sub(theirs, PLAN_PLUS, 300);
+      expect(await planWith(app)).toBeNull();
       await sub(mine, PLAN_PLUS, 100);
-      expect(await plusWith(app)).toBe(true);
       await sub(mine, PLAN_LIGHT, 400);
-      expect(await plusWith(app)).toBe(false);
-      /* คืนเป็น Plus ให้เทสต์ที่เหลือ */
+      expect(isPlusPlan(await planWith(app))).toBe(false);
       await sub(mine, PLAN_PLUS, 500);
-      expect(await plusWith(app)).toBe(true);
+      expect(isPlusPlan(await planWith(app))).toBe(true);
     });
   });
 

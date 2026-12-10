@@ -5,7 +5,7 @@ import { makeSession, makeStaffSession } from './session';
 /**
  * DriveGo Light Plus (ไมเกรชัน 042) — ทำตามที่ผู้ใช้จะใช้จริงบนหน้าจอ
  *
- *   อู่ Light   เปิดหน้าฟีเจอร์ Plus แล้วเจอการ์ดชวนอัปเกรด ไม่ใช่หน้าข้อผิดพลาด
+ *   อู่ Light   ใช้ฟีเจอร์ Plus ได้ครบ (เปิดให้ทุกอู่ตั้งแต่ 10 ธ.ค. 2569)
  *   อู่ Plus    พนักงาน → งวดเงินเดือน → สลิป → ภ.ง.ด.1 → 50 ทวิ · นัดหมาย · รายงานภาษี
  *
  * แพ็กเกจเป็นของทั้งอู่ ทุกข้อที่ตั้งเป็น Plus จึง **ลบแถวที่เพิ่มใน finally เสมอ**
@@ -57,45 +57,34 @@ const PLUS_PAGES = [
 
 /* ===================================================================== */
 
-test('อู่ Light: ทุกหน้าของฟีเจอร์ Plus แสดงการ์ดชวนอัปเกรด และไม่ล้นจอ', async ({ page }) => {
+/* ทีมตัดสิน 10 ธ.ค. 2569: ฟีเจอร์ Light Plus เปิดให้ทุกอู่ ไม่คิดเงินเพิ่ม (plan-core.ts · PLUS_FOR_EVERY_SHOP)
+   อู่ที่แพ็กเกจในตารางยังเป็น Light ต้องใช้ได้ครบ ไม่เจอการ์ดชวนอัปเกรดและไม่ถูกปฏิเสธ */
+test('อู่ Light: ทุกหน้าของฟีเจอร์ Plus เปิดใช้ได้ ไม่มีการ์ดชวนอัปเกรด และไม่ล้นจอ', async ({ page }) => {
   await unsetPlus();
-  for (const [path, feature] of PLUS_PAGES) {
+  for (const [path] of PLUS_PAGES) {
     await page.goto(path);
-    const card = page.locator('[data-plus-upsell]');
-    await expect(card, `${path} ต้องมีการ์ดชวนอัปเกรด`).toBeVisible();
-    await expect(card).toContainText(feature);
-    await expect(card.getByRole('link', { name: 'ดูแพ็กเกจและติดต่ออัปเกรด' })).toHaveAttribute('href', '/license#plus');
+    await expect(page.locator('h1').first()).toBeVisible();
+    await expect(page.locator('[data-plus-upsell]'), `${path} ต้องไม่มีการ์ดชวนอัปเกรด`).toHaveCount(0);
     const overflow = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
     expect(overflow, `${path} ล้นจอแนวนอน`).toBeLessThanOrEqual(1);
   }
 });
 
-test('อู่ Light: ไฟล์ CSV ภาษี สลิป และ 50 ทวิ เปิดตรง ๆ ไม่ได้', async ({ page, request }) => {
+test('อู่ Light: ไฟล์ CSV ภาษีดาวน์โหลดได้', async ({ request }) => {
   await unsetPlus();
   const csv = await request.get('/finance/tax/csv?doc=vat-out', {
     headers: { cookie: `dgl_session=${token}` },
   });
-  expect(csv.status()).toBe(403);
-
-  await page.goto('/finance/tax/cert?employee=00000000-0000-4000-8000-000000000000&year=2026');
-  await expect(page).toHaveURL(/\/finance\/tax$/);
-  await page.goto('/finance/payroll/00000000-0000-4000-8000-000000000000/print');
-  await expect(page).toHaveURL(/\/finance\/payroll$/);
+  expect(csv.status()).toBe(200);
 });
 
-test('หน้าลิขสิทธิ์บอกสถานะ Light Plus ตามแพ็กเกจจริง', async ({ page }, info) => {
+test('หน้าลิขสิทธิ์: Light Plus เปิดใช้อยู่และรวมในทุกแพ็กเกจ', async ({ page }, info) => {
   test.skip(info.project.name !== 'เดสก์ท็อป', 'ค่าของทั้งอู่ — ตรวจขนาดจอเดียว');
-  try {
-    await unsetPlus();
-    await page.goto('/license');
-    await expect(page.locator('#plus')).toContainText('ยังไม่ได้เปิดใช้');
-    await setPlus();
-    await page.goto('/license');
-    await expect(page.locator('#plus')).toContainText('เปิดใช้อยู่');
-    await expect(page.locator('#plus')).not.toContainText('ยังไม่ได้เปิดใช้');
-  } finally {
-    await unsetPlus();
-  }
+  await unsetPlus();
+  await page.goto('/license');
+  await expect(page.locator('#plus')).toContainText('เปิดใช้อยู่');
+  await expect(page.locator('#plus')).toContainText('รวมอยู่ในทุกแพ็กเกจ');
+  await expect(page.locator('#plus')).not.toContainText('ยังไม่ได้เปิดใช้');
 });
 
 test('อู่ Plus: เพิ่มพนักงาน → เปิดงวด → แก้ล่วงเวลา → บันทึก → สลิป → ภ.ง.ด.1 → 50 ทวิ', async ({ page }, info) => {

@@ -8,7 +8,7 @@ import { getShopSettings } from '@/lib/settings';
 import { baht, thDate } from '@/lib/format';
 import { CancelRequest, RenewForm } from './renew-form';
 import { DeleteTenantForm } from './delete-form';
-import { isPlusPlan, planLabel } from '@/lib/plan-core';
+import { isPlusPlan, planLabel, PLUS_FOR_EVERY_SHOP } from '@/lib/plan-core';
 
 export const dynamic = 'force-dynamic';
 
@@ -89,7 +89,7 @@ export default async function LicensePage() {
         <header>
           <h2>DriveGo Light Plus</h2>
           <div className="spacer" />
-          {isPlusPlan(status.plan)
+          {PLUS_FOR_EVERY_SHOP || isPlusPlan(status.plan)
             ? <span className="chip ok">เปิดใช้อยู่</span>
             : <span className="chip">ยังไม่ได้เปิดใช้</span>}
         </header>
@@ -99,7 +99,9 @@ export default async function LicensePage() {
             <li><b>นัดหมายและแจ้งเตือนลูกค้า</b> — นัดรถเข้าซ่อม เตือนถึงรอบเช็กระยะ ร่างข้อความส่ง LINE</li>
             <li><b>เอกสารภาษี</b> — รายงานภาษีซื้อ-ขาย ใบแนบ ภ.ง.ด.1 / 3 / 53 สปส.1-10 และ 50 ทวิ</li>
           </ul>
-          {isPlusPlan(status.plan) ? null : (
+          {PLUS_FOR_EVERY_SHOP ? (
+            <div className="note" style={{ marginTop: 12 }}>รวมอยู่ในทุกแพ็กเกจ ไม่มีค่าใช้จ่ายเพิ่ม</div>
+          ) : isPlusPlan(status.plan) ? null : (
             <div className="note" style={{ marginTop: 12 }}>
               อัปเกรดได้โดยติดต่อผู้ให้บริการช่องทางเดียวกับการต่ออายุ — ข้อมูลเดิมอยู่ครบ ใช้ฟีเจอร์ใหม่ได้ทันทีหลังอัปเกรด
             </div>
