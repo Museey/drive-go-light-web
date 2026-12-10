@@ -2,6 +2,7 @@ import type { DocDetail, ShopInfo } from '@/lib/queries';
 import { baht, thDate } from '@/lib/format';
 import { PrintButton } from '@/app/income/[id]/print/print-button';
 import { BackFab } from './back-fab';
+import { pageBudget, rowLines, rowMm, splitPages } from '@/lib/doc-pages';
 
 /**
  * หน้าพิมพ์เอกสาร A4 ตามต้นแบบ 14 ก.ย. 2569 22:37 (pagePrint ใน dgl-prototype-2569-09-13.html)
@@ -11,7 +12,7 @@ import { BackFab } from './back-fab';
  * ยอดสุทธิ และจำนวนเงินตัวอักษรเหมือนหน้าพิมพ์เดิม · ดู docs/ui-layout-spec.md §13
  * ยกเว้นใบเสร็จ: ต่อท้ายยอดรวมด้วย หัก ณ ที่จ่าย (ถ้ามี) · ชำระแล้ว · คงค้างชำระ (ผู้ใช้ขอเพิ่ม 17 ก.ย. 2569)
  *
- * แบ่งหน้า A4: หน้าแรกมีกรอบลูกค้า/รถ/อาการ จุได้น้อยกว่า หน้าต่อไปจุ 26 บรรทัด ยอดรวม/ลายเซ็นอยู่หน้าสุดท้าย
+ * แบ่งหน้า A4 ด้วย lib/doc-pages.ts — ยอดรวม/ลายเซ็นอยู่หน้าสุดท้าย · ทุกแผ่นสูงเท่า A4 พอดี บรรทัดว่างเติมจนเต็ม (tr.fill)
  */
 export const PRINT_TITLE: Record<string, string> = {
   BN: 'ใบวางบิล',
@@ -27,8 +28,6 @@ type Brand = { logoUrl: string; ownerName: string; signatureUrl: string; warrant
 
 /** คิวอาร์รับเงินของใบนี้ — สร้างที่หน้าพิมพ์ด้วย lib/pay-qr.ts (040) */
 type PayQrView = { dataUri: string; amount: number; promptpayId: string };
-
-const CAPN = 26;
 
 /** ทุกเอกสารพิมพ์สองชุด — ต้นฉบับให้ลูกค้า สำเนาเก็บเข้าแฟ้ม (ผู้ใช้กำหนด 19 ก.ย. 2569) */
 export const COPY_LABELS = ['ต้นฉบับ', 'สำเนา'] as const;
@@ -50,20 +49,6 @@ export function DocPrint({ doc, shop, brand, payQr }: {
      ซึ่งไม่มีความหมายบนบันทึกค่าใช้จ่าย ทำให้เหมือนใบซื้อ */
   const buy = kind === 'PO' || kind === 'EX';
   const hasDisc = doc.items.some((it) => it.discPct > 0);
-  /* มีคิวอาร์ = ท้ายหน้าสูงขึ้นราวสามบรรทัด หน้าแรกจึงรับรายการได้น้อยลงเท่านั้น ไม่งั้นลายเซ็นล้นไปหน้าใหม่ */
-  const CAP1 = (kind === 'QT' ? 8 : 12) - (payQr ? 3 : 0);
-
-  const pages: DocDetail['items'][] = [];
-  if (doc.items.length <= CAP1) pages.push(doc.items);
-  else {
-    pages.push(doc.items.slice(0, CAP1));
-    for (let k = CAP1; k < doc.items.length; k += CAPN) pages.push(doc.items.slice(k, k + CAPN));
-  }
-  const N = pages.length;
-
-  /* ต้นฉบับทั้งชุด แล้วสำเนาทั้งชุด (ผู้ใช้กำหนด 19 ก.ย. 2569)
-     เอกสารสามหน้าจึงพิมพ์ออกมาหกแผ่น ไม่ใช่สลับต้นฉบับ/สำเนาทีละหน้า */
-  const sheets = COPY_LABELS.flatMap((copy) => pages.map((chunk, pi) => ({ copy, chunk, pi })));
 
   const v = doc.vehicle ?? {};
   const plate = [v.plateA, v.plateB].filter(Boolean).join(' ') || doc.vehiclePlate || '';
@@ -76,6 +61,27 @@ export function DocPrint({ doc, shop, brand, payQr }: {
   const showBank = (kind === 'RC' || kind === 'BN' || kind === 'IVT' || kind === 'IV') && !!bank;
 
   const colCount = hasDisc ? 7 : 6;
+
+  /* แบ่งหน้าตามความสูงของรายการ (lib/doc-pages.ts) — ที่ว่างต่อหน้าวัดจากหน้าพิมพ์จริง
+     แล้วหักส่วนของใบนี้ที่ยาวกว่าใบที่วัด (ที่อยู่ ชื่อ อาการ) และส่วนท้าย (ยอดรวม · หมายเหตุ · แถบบัญชีหรือคิวอาร์) */
+  const pages = splitPages(doc.items, (it) => rowMm(rowLines(it, hasDisc)), pageBudget(kind, {
+    vat: doc.vatMode !== 'none',
+    wht: doc.whtAmount > 0,
+    note: doc.note ?? '',
+    warranty: kind === 'RC' ? (doc.warrantyText || brand.warrantyText || '') : null,
+    foot: payQr ? 'qr' : showBank ? 'bank' : 'none',
+  }, {
+    name: doc.partyName ?? '',
+    addr: doc.partyAddrText ?? '',
+    vehicleOther: !!v.other,
+    complaints: doc.complaints,
+    findings: doc.findings,
+  }));
+  const N = pages.length;
+
+  /* ต้นฉบับทั้งชุด แล้วสำเนาทั้งชุด (ผู้ใช้กำหนด 19 ก.ย. 2569)
+     เอกสารสามหน้าจึงพิมพ์ออกมาหกแผ่น ไม่ใช่สลับต้นฉบับ/สำเนาทีละหน้า */
+  const sheets = COPY_LABELS.flatMap((copy) => pages.map((chunk, pi) => ({ copy, chunk, pi })));
   const paid = Math.round(doc.payments.reduce((s, p) => s + p.amount, 0) * 100) / 100;
   const outstanding = Math.max(0, Math.round((doc.payable - paid) * 100) / 100);
   const owner = (kind === 'QT' ? doc.proposer : doc.receivedBy) || brand.ownerName || '..........................';
@@ -158,8 +164,10 @@ export function DocPrint({ doc, shop, brand, payQr }: {
                   </div>
                 )}
 
+                {/* อาการที่แจ้งกับที่ตรวจพบวางคู่กัน (10 ธ.ค. 2569) — เดิมซ้อนกันสองกล่อง กินที่ราว 50 มม.
+                    ใบเสนอราคาจึงเหลือที่ให้รายการแค่ 8 บรรทัดและยังล้นแผ่นบางใบ · คู่กันคืนที่ให้ตารางราว 25 มม. */}
                 {kind === 'QT' ? (
-                  <>
+                  <div className="qt-sym">
                     <div className="box">
                       <h4>อาการที่แจ้ง</h4>
                       {[0, 1, 2].map((i) => (
@@ -172,7 +180,7 @@ export function DocPrint({ doc, shop, brand, payQr }: {
                         <div className="kv" key={i}><b>{i + 1}.</b><span>{doc.findings[i] || ' '}</span></div>
                       ))}
                     </div>
-                  </>
+                  </div>
                 ) : null}
               </>
             ) : null}
@@ -180,10 +188,10 @@ export function DocPrint({ doc, shop, brand, payQr }: {
             <table className="doc">
               <thead>
                 <tr>
-                  <th style={{ width: 34 }}>ลำดับ</th>
+                  <th style={{ width: 46 }}>ลำดับ</th>
                   <th style={{ width: 96 }}>รหัสสินค้า</th>
                   <th>รายการ</th>
-                  <th style={{ width: 72 }}>จำนวน</th>
+                  <th style={{ width: 88 }}>จำนวน</th>
                   <th style={{ width: 80 }}>ราคา/หน่วย</th>
                   {hasDisc ? <th style={{ width: 54 }}>ส่วนลด</th> : null}
                   <th style={{ width: 90 }}>จำนวนเงิน</th>
@@ -195,18 +203,17 @@ export function DocPrint({ doc, shop, brand, payQr }: {
                     <td style={{ textAlign: 'center' }}>{it.lineNo}</td>
                     <td>{it.code}</td>
                     <td>{it.name}</td>
-                    <td style={{ textAlign: 'right' }}>{it.qty.toLocaleString('en-US')}{it.unit ? ` ${it.unit}` : ''}</td>
+                    <td style={{ textAlign: 'right', whiteSpace: 'nowrap' }}>{it.qty.toLocaleString('en-US')}{it.unit ? ` ${it.unit}` : ''}</td>
                     <td style={{ textAlign: 'right' }}>{baht(it.unitPrice)}</td>
                     {hasDisc ? <td style={{ textAlign: 'right' }}>{it.discPct > 0 ? `${it.discPct}%` : ''}</td> : null}
                     <td style={{ textAlign: 'right' }}>{baht(it.lineTotal)}</td>
                   </tr>
                 ))}
-                {Array.from({ length: pi === N - 1 ? Math.max(0, (pi === 0 ? CAP1 : CAPN) - chunk.length) : 0 }).map((_, i) => (
-                  <tr key={`blank-${i}`}>
-                    <td className="blank" />
-                    {Array.from({ length: colCount - 1 }).map((__, j) => <td key={j} />)}
-                  </tr>
-                ))}
+                {/* บรรทัดว่างเต็มแผ่นถึงท้ายกระดาษ — แถวนี้ยืดกินที่ที่เหลือของแผ่น A4 แล้ววาดเส้นทุกระยะหนึ่งบรรทัด
+                    (globals.css · tr.fill) จำนวนบรรทัดว่างจึงพอดีกระดาษเสมอ ไม่ว่าส่วนอื่นของใบจะสูงเท่าไร */}
+                <tr className="fill" aria-hidden="true">
+                  {Array.from({ length: colCount }).map((_, j) => <td key={j} />)}
+                </tr>
               </tbody>
             </table>
 

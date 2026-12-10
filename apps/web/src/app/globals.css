@@ -638,6 +638,34 @@ table.doc th { border: 1px solid #000; padding: .25rem .375rem; background: #EDE
 table.doc td { border: 1px solid #000; padding: .1875rem .375rem; }
 table.doc td.blank { height: 1.375rem; }
 
+/* ---- เอกสาร A4 (doc-paper.tsx): ตารางรายการยืดเต็มแผ่น (10 ธ.ค. 2569 · อู่แจ้งว่าหน้าหนึ่งพิมพ์ได้แค่ 8 บรรทัด) ----
+   แผ่นเป็นคอลัมน์ flex ตารางกินที่ที่เหลือทั้งหมด แถว tr.fill ท้ายตารางยืดตาม แล้ววาดเส้นแนวนอนทุก 1.375rem
+   (ระยะเท่าแถวรายการหนึ่งบรรทัด) — บรรทัดว่างจึงพอดีถึงท้ายกระดาษ ไม่ว่าที่อยู่หรือหมายเหตุจะยาวเท่าไร
+   เส้นเป็นภาพพื้นหลัง ต้อง print-color-adjust: exact ไม่งั้นเบราว์เซอร์ตัดทิ้งเมื่อปิด "กราฟิกพื้นหลัง" */
+.paper.doc2 { display: flex; flex-direction: column; }
+.paper.doc2 > * { flex: none; }
+.paper.doc2 > table.doc { flex: 1 0 auto; }
+table.doc tr.fill { height: 100%; }
+/* แต่ละช่วงเป็นบรรทัดว่างหนึ่งบรรทัด (เส้นที่ขอบล่าง) · repeat round ยืดทุกบรรทัดเท่า ๆ กันให้ลงตัวพอดีความสูงที่เหลือ
+   ไม่มีบรรทัดเตี้ยครึ่ง ๆ ค้างท้ายตาราง · เส้นของบรรทัดสุดท้ายเป็นขอบล่างของตารางแทนเส้นขอบของช่อง */
+table.doc tr.fill td {
+  padding: 0; border-bottom: 0;
+  background-image: linear-gradient(to bottom, transparent calc(100% - 1px), #000 calc(100% - 1px));
+  background-size: 100% 1.375rem; background-repeat: no-repeat round;
+  -webkit-print-color-adjust: exact; print-color-adjust: exact;
+}
+/* ความกว้างช่องคงที่ (doc-paper.tsx: 46 · 96 · ที่เหลือ · 88 · 80 · [54] · 90 px) — เดิมเบราว์เซอร์แบ่งตามเนื้อหา
+   ชื่อยาวแย่งที่จนช่องรหัสแคบลง รหัสอย่าง SHK-MON-REVO-4WD ตัดเป็นสี่บรรทัด แถวสูงเดาไม่ได้
+   คงที่แล้ว lib/doc-pages.ts ประเมินความสูงแถวได้ แบ่งหน้าไม่ล้น · ใบชื่อสั้นได้ความกว้างเท่าเดิมทุกช่อง (วัดแล้ว)
+   จอแคบกว่า 768 ยังให้เบราว์เซอร์แบ่งเอง (กระดาษบีบตามจอ · ui-layout-spec §หน้าพิมพ์บนมือถือ) — ตอนพิมพ์ใช้ค่าคงที่เสมอ */
+@media print, (min-width: 768px) {
+  .paper.doc2 table.doc { table-layout: fixed; }
+  .paper.doc2 table.doc td:nth-child(2), .paper.doc2 table.doc td:nth-child(3) { overflow-wrap: anywhere; }
+}
+/* ใบเสนอราคา: อาการที่แจ้ง/ตรวจพบ — จอแคบซ้อนกัน · แท็บเล็ตขึ้นไปและตอนพิมพ์ (A4 กว้าง 794px) วางคู่กัน */
+.paper .qt-sym { display: grid; grid-template-columns: minmax(0, 1fr); gap: 0 .5rem; }
+@media (min-width: 768px) { .paper .qt-sym { grid-template-columns: 1fr 1fr; } }
+
 .sign { display: flex; gap: 1.625rem; margin-top: .75rem; }
 .sign div { flex: 1; text-align: center; font-size: .875rem; }
 .sign .line { border-bottom: 1px dotted #000; height: 1.625rem; margin-bottom: .25rem; }
@@ -700,6 +728,9 @@ table.doc td.blank { height: 1.375rem; }
   .printview .paper { padding: 16mm 10mm 6mm; }
   .printview .paper.doc2 .sign { margin-top: .5rem; }
   .printview .paper.doc2 .brandfoot { margin-top: .3125rem; }
+  /* แผ่นเอกสารสูงเท่า A4 — ตาราง (ข้างบน) ยืดเติมบรรทัดว่างจนเต็ม · ต่ำกว่า 297 มม. ครึ่งมิลลิเมตร
+     กันเศษปัดของเบราว์เซอร์ดันแผ่นล้นเป็นหน้าว่าง · ใช้ min-height ใบที่เนื้อหาเกินแผ่นจึงยังขึ้นหน้าต่อตามเดิม */
+  .printview .paper.doc2 { min-height: 296.5mm; }
 }
 
 /* =====================================================================

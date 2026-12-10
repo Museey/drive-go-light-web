@@ -1,0 +1,108 @@
+import { expect, test, type Page } from '@playwright/test';
+import pg from 'pg';
+import { makeSession } from './session';
+
+/**
+ * เอกสาร A4 เต็มแผ่นพอดี (10 ธ.ค. 2569 · อู่แจ้งว่าหน้าหนึ่งพิมพ์ได้แค่ 8 บรรทัด)
+ *
+ * - ทุกแผ่นสูงเท่า A4 พอดี บรรทัดว่างเติมจนถึงท้ายกระดาษ (globals.css · tr.fill)
+ * - แบ่งหน้าตามความสูงของรายการ (lib/doc-pages.ts) — รายการชื่อยาว/รหัสยาวไม่ทำให้แผ่นล้นเป็นหน้าเกิน
+ * - ใบเสนอราคาหน้าเดียวได้มากกว่า 8 รายการ · หน้าแรกของใบหลายหน้าไม่ได้ตัดที่ 8 อีกแล้ว
+ *
+ * เทสต์นี้เพิ่มรายการชั่วคราวในใบเสนอราคาใบหนึ่ง แล้วลบคืนทุกครั้ง
+ */
+
+let token: string;
+test.beforeAll(async () => { token = await makeSession(); });
+test.beforeEach(async ({ context }, info) => {
+  test.skip(info.project.name !== 'เดสก์ท็อป', 'หน้ากระดาษ A4 ตรวจที่ขนาดเดียวพอ — เลย์เอาต์พิมพ์ไม่ขึ้นกับจอ');
+  await context.addCookies([{ name: 'dgl_session', value: token, url: 'http://localhost:3100' }]);
+});
+
+async function db<T>(fn: (c: pg.Client) => Promise<T>): Promise<T> {
+  const c = new pg.Client({ connectionString: process.env.DATABASE_URL });
+  await c.connect();
+  try {
+    const t = await c.query(`select tenant_id from users where role = 'owner' order by created_at limit 1`);
+    await c.query(`select set_config('app.tenant_id', $1, false)`, [t.rows[0].tenant_id]);
+    return await fn(c);
+  } finally { await c.end(); }
+}
+
+const NAMES = [
+  'ผ้าเบรกหน้า',
+  'ค่าแรงเปลี่ยนชุดคลัตช์ พร้อมตั้งระยะฟรีแป้นคลัตช์และไล่ลมระบบไฮดรอลิก',
+  'กรองอากาศ',
+  'โช้คอัพหลัง MONROE OESpectrum Toyota Hilux Revo 4WD (คู่)',
+];
+const CODES = ['BRK-01', 'LAB-CLUTCH-0001', 'AF-9', 'SHK-MON-REVO-4WD'];
+const UNITS = ['ชุด', 'รายการ', 'ลูก', 'แกลลอน'];
+
+/** ตั้งให้ใบมีรายการ n บรรทัด (บรรทัดแรกของเดิม + รายการทดสอบ) */
+async function setItems(docId: string, n: number, mixed: boolean): Promise<void> {
+  await db(async (c) => {
+    await c.query(`delete from doc_items where doc_id = $1 and line_no > 1`, [docId]);
+    const t = (await c.query(`select tenant_id from documents where id = $1`, [docId])).rows[0].tenant_id;
+    for (let i = 2; i <= n; i++) {
+      const k = i % NAMES.length;
+      await c.query(
+        `insert into doc_items (tenant_id, doc_id, line_no, code, name, unit, qty, unit_price) values ($1, $2, $3, $4, $5, $6, 1, 100)`,
+        [t, docId, i, mixed ? CODES[k] : `E2E-${i}`, mixed ? NAMES[k] : `รายการทดสอบ ${i}`, mixed ? UNITS[k] : 'ชิ้น']);
+    }
+  });
+}
+
+/** ความสูงของทุกแผ่น (มม.) · รายการต่อแผ่น · จำนวนหน้า PDF ที่ออกจากเครื่องพิมพ์จริง */
+async function printed(page: Page, docId: string) {
+  await page.goto(`/income/${docId}/print`);
+  await page.emulateMedia({ media: 'print' });
+  const sheets = await page.locator('.paper').evaluateAll((els) => els.map((el) => ({
+    mm: Math.round(el.getBoundingClientRect().height * 25.4 / 96 * 10) / 10,
+    items: el.querySelectorAll('table.doc tbody tr:not(.fill)').length,
+  })));
+  const pdf = await page.pdf({ format: 'A4', preferCSSPageSize: true });
+  const pages = (pdf.toString('latin1').match(/\/Type\s*\/Page[^s]/g) ?? []).length;
+  return { sheets, pages };
+}
+
+test.describe.serial('ใบเสนอราคาเต็มแผ่น A4', () => {
+  let docId = '';
+  test.beforeAll(async () => {
+    docId = await db((c) => c.query(
+      `select d.id from documents d where d.kind = 'QT' and d.status <> 'void' and d.purged_at is null
+          and (select count(*) from doc_items i where i.doc_id = d.id) between 1 and 3
+        order by d.doc_no limit 1`)).then((r) => r.rows[0]?.id ?? '');
+  });
+  test.afterAll(async () => { if (docId) await setItems(docId, 1, false); });
+
+  test('รายการเดียว: แผ่นสูงเท่า A4 พอดี บรรทัดว่างเติมเต็มแผ่น · ต้นฉบับ + สำเนา = 2 หน้า', async ({ page }) => {
+    test.skip(!docId, 'ไม่มีใบเสนอราคาในฐานทดสอบ');
+    await setItems(docId, 1, false);
+    const r = await printed(page, docId);
+    expect(r.sheets.map((s) => s.mm)).toEqual([296.5, 296.5]);
+    expect(r.pages).toBe(2);
+    const fill = await page.locator('.paper').first().locator('tr.fill').evaluate((el) => el.getBoundingClientRect().height);
+    expect(fill, 'บรรทัดว่างกินที่ที่เหลือของแผ่น').toBeGreaterThan(100);
+  });
+
+  test('9 รายการบรรทัดเดียวยังจบในหน้าเดียว (เดิมตัดที่ 8)', async ({ page }) => {
+    test.skip(!docId, 'ไม่มีใบเสนอราคาในฐานทดสอบ');
+    await setItems(docId, 9, false);
+    const r = await printed(page, docId);
+    expect(r.sheets).toHaveLength(2);
+    expect(r.pages).toBe(2);
+  });
+
+  for (const n of [12, 30, 70]) {
+    test(`${n} รายการ ชื่อ/รหัส/หน่วยยาวปนกัน: ทุกแผ่นไม่ล้น A4 · หน้า PDF เท่าจำนวนแผ่น · หน้าแรกเกิน 8 รายการ`, async ({ page }) => {
+      test.skip(!docId, 'ไม่มีใบเสนอราคาในฐานทดสอบ');
+      await setItems(docId, n, true);
+      const r = await printed(page, docId);
+      expect(r.pages, 'แต่ละแผ่นออกมาหนึ่งหน้าพอดี').toBe(r.sheets.length);
+      for (const s of r.sheets) expect(s.mm).toBe(296.5);
+      const half = r.sheets.slice(0, r.sheets.length / 2);
+      expect(half.reduce((a, s) => a + s.items, 0)).toBe(n);
+      if (half.length > 1) expect(half[0].items, 'หน้าแรกของใบหลายหน้า').toBeGreaterThan(8);
+    });
+  }
+});
