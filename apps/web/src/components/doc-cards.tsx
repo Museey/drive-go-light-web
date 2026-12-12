@@ -49,7 +49,12 @@ export function DocCardView({ c }: { c: DocCard }) {
         <span className={`chip ${c.status.tone === 'plain' ? '' : c.status.tone}`}>{c.status.label}</span>
       </div>
       <div className="nm">{c.name}</div>
-      {c.plate ? <div className="plate"><Plate value={c.plate} /></div> : null}
+      {c.plate ? (
+        <div className="plate">
+          <Plate value={c.plate} />
+          {c.mileage != null ? <span className="mono subtle"> · {c.mileage.toLocaleString('en-US')} กม.</span> : null}
+        </div>
+      ) : null}
       <div className="r3">
         <div className="d">{thDate(c.date)}</div>
         <div className="tot">

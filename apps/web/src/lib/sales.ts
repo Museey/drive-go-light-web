@@ -1,4 +1,6 @@
 import 'server-only';
+import { checkDocMileageWith } from './mileage';
+import { mileageError, parseMileage, type MileageCheck } from './mileage-core';
 import { docNoPeriod, formatDocNo } from './doc-no';
 import type pg from 'pg';
 import { barcodeAliases, lineAmount, recTotals, today, totalsOf, whtBaseOf, type VatMode } from '@drivegolight/core';
@@ -164,6 +166,23 @@ export async function saveSalesDoc(raw: SalesDocInput): Promise<{ id: string; do
     const whtBase = shop.rows[0].wht_base === 'all' ? 'all' as const : 'labour' as const;
     /* ร้านจด / ไม่จด VAT — ตัดสินจากค่าในฐานใต้ล็อก (sales-vat.ts · กติกาอยู่ที่ vatChoices) */
     const vatMode = await vatModeForSaveWith(c, input, await shopVatRegisteredWith(c));
+
+    /* เลขไมล์ต้องไม่น้อยกว่าครั้งก่อนของรถคันนี้ และไม่มากกว่าครั้งที่มาทีหลัง (mileage.ts · 12 ธ.ค. 2569)
+       ตรวจเฉพาะใบใหม่ หรือใบเดิมที่เปลี่ยนเลขไมล์/รถ — ใบเก่าที่เลขไมล์สลับกันมาก่อนมีกติกานี้ยังแก้ช่องอื่นได้
+       เท่ากับครั้งก่อนบันทึกได้ — หน้าเว็บถามยืนยัน "ใช้เลขไมล์เดิมถูกต้องหรือไม่" ไปแล้ว */
+    const before = id
+      ? (await c.query(`select vehicle_id, vehicle->>'mileage' as km from documents where id = $1`, [id])).rows[0]
+      : null;
+    const kmChanged = !before
+      || before.vehicle_id !== input.vehicleId
+      || parseMileage(before.km) !== parseMileage(input.vehicle?.mileage);
+    if (kmChanged) {
+      const bad = mileageError(await checkDocMileageWith(c, {
+        kind: input.kind, vehicleId: input.vehicleId, docId: id ?? null,
+        parentDocId: input.parentDocId ?? null, docDate: input.docDate, mileage: input.vehicle?.mileage,
+      }));
+      if (bad) throw new Error(bad);
+    }
 
     /* ยอดคำนวณฝั่งเซิร์ฟเวอร์เสมอ ไม่เชื่อค่าที่หน้าเว็บส่งมา
        ใช้สูตรชุดเดียวกับที่หน้าเว็บใช้แสดงผล ตัวเลขจึงตรงกันอยู่แล้ว */
@@ -670,6 +689,14 @@ export function blankSalesDoc(kind: SalesKind, warranty: string, whtRate: number
     receivedBy: '', note: '',
     items: [], payments: [],
   };
+}
+
+/** ตรวจเลขไมล์ก่อนเปิดแผงยืนยัน — กติกาเดียวกับตอนบันทึก (mileage.ts) */
+export async function checkDocMileage(opts: {
+  kind: string; vehicleId: string | null; docId: string | null; parentDocId: string | null;
+  docDate: string; mileage: string;
+}): Promise<MileageCheck> {
+  return query((c) => checkDocMileageWith(c, opts));
 }
 
 /** ใบนี้ตัดสต๊อกไปแล้วไหม (ถือสต๊อกอยู่) — ใบเสร็จที่ออกต่อจากใบส่งมอบที่ถือสต๊อกไม่ตัดซ้ำ (sales-stock.ts) */

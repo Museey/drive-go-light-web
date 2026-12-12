@@ -3,6 +3,7 @@ import { assertCanEdit, query } from './auth';
 import { mutate } from './mutate';
 import { CONTACT_MONEY_SQL } from './contact-totals';
 import { DEBT_PAID_SQL } from './debt-paid';
+import { docMileageSql } from './mileage';
 import { syncVehiclesWith } from './contact-vehicles';
 
 const n = (v: unknown): number => Number(v ?? 0);
@@ -275,6 +276,8 @@ export interface ContactHistory {
     dueDate: string | null; hasReceipt: boolean;
     /** ทะเบียนรถที่ซ่อมในใบนั้น (snapshot ตอนออกใบ) — ใบซื้อ/ค่าใช้จ่ายว่าง */
     vehiclePlate: string;
+    /** เลขไมล์ที่กรอกบนใบนั้น (12 ธ.ค. 2569) — null = ไม่ได้กรอก */
+    mileage: number | null;
   }[];
   totalAmount: number;
   totalOutstanding: number;
@@ -285,6 +288,7 @@ export async function getContactHistory(id: string): Promise<ContactHistory> {
   return query(async (c) => {
     const { rows } = await c.query(
       `select d.id, d.kind::text as kind, d.doc_no, d.doc_date, d.payable, d.due_date, d.vehicle_plate,
+              ${docMileageSql('d')} as km,
               coalesce(p.paid, 0) as paid,
               exists (select 1 from documents x
                        where x.parent_doc_id = d.id and x.kind = 'RC' and x.status <> 'void') as has_receipt
@@ -305,6 +309,7 @@ export async function getContactHistory(id: string): Promise<ContactHistory> {
         id: r.id, kind: r.kind, docNo: r.doc_no, docDate: r.doc_date,
         payable, paid, dueDate: r.due_date as string | null, hasReceipt: Boolean(r.has_receipt),
         vehiclePlate: (r.vehicle_plate as string | null) ?? '',
+        mileage: r.km === null ? null : Number(r.km),
         outstanding: Math.round((payable - paid) * 100) / 100,
       };
     });

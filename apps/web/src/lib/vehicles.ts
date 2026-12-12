@@ -22,14 +22,14 @@ const round2 = (v: number) => Math.round(v * 100) / 100;
  *
  * เทียบทะเบียนแบบตัดช่องว่างทิ้ง — บนเอกสารเก็บเป็น "กข 5466" ส่วนทะเบียนรถแยกสองช่อง
  */
-const DOC_OF_VEHICLE = `
+export const DOC_OF_VEHICLE = `
   (d.vehicle_id = v.id
    or (d.vehicle_id is null
        and v.plate_a || v.plate_b <> ''
        and replace(d.vehicle_plate, ' ', '') = v.plate_a || v.plate_b))`;
 
 /** เอกสารที่นับเป็นงานของรถ — ใบเสนอราคายังไม่ใช่งานที่ทำจริง แต่ยังอยากเห็นในประวัติ */
-const DOC_KINDS = `d.kind in ('QT','IV','IVT','RC')`;
+export const DOC_KINDS = `d.kind in ('QT','IV','IVT','RC')`;
 
 export interface VehicleHit {
   id: string;
@@ -108,6 +108,8 @@ export interface VehicleDoc {
   paid: number;
   outstanding: number;
   status: string;
+  /** เลขไมล์ที่กรอกบนใบนั้น (12 ธ.ค. 2569) — null = ไม่ได้กรอก */
+  mileage: number | null;
 }
 
 export interface VehicleHistory {
@@ -123,6 +125,7 @@ export async function vehicleHistoryWith(c: Client, vehicleId: string): Promise<
   const { rows } = await c.query(
     `select d.id, d.kind::text as kind, d.doc_no, d.doc_date::text as doc_date,
             d.grand_total, d.payable, d.status::text as status,
+            nullif(left(regexp_replace(coalesce(d.vehicle->>'mileage', ''), '[^0-9]', '', 'g'), 15), '')::bigint as km,
             coalesce((select sum(p.amount) from payments p where p.doc_id = d.id), 0) as paid
        from documents d, vehicles v
       where v.id = $1 and ${DOC_OF_VEHICLE} and ${DOC_KINDS} and d.purged_at is null
@@ -146,6 +149,7 @@ export async function vehicleHistoryWith(c: Client, vehicleId: string): Promise<
         /* ใบที่ยกเลิกแล้วไม่ใช่หนี้ ต่อให้ยังมียอดค้างบนใบ */
         outstanding: r.status === 'issued' ? round2(payable - paid) : 0,
         status: r.status,
+        mileage: r.km === null ? null : Number(r.km),
       };
     }),
   };

@@ -135,9 +135,15 @@ export async function syncVehicleFromDocWith(
   const mileage = String(opts.mileage ?? '').trim();
   if (!opts.vehicleId || !mileage) return;
 
+  /* เลขไมล์ในทะเบียนรถ = เลขไมล์ล่าสุดของรถ **ขยับขึ้นอย่างเดียว** (12 ธ.ค. 2569)
+     ออกใบย้อนหลังหรือแก้ใบเก่าต้องไม่ดึงเลขไมล์ของรถถอยกลับ · ค่าเดิมที่ไม่มีตัวเลขถูกแทนที่ได้เสมอ */
   await c.query(
     `update vehicles
-        set mileage = $2,
+        set mileage = case
+              when nullif(left(regexp_replace(mileage, '[^0-9]', '', 'g'), 15), '') is null
+                or nullif(left(regexp_replace($2, '[^0-9]', '', 'g'), 15), '')::bigint
+                   >= nullif(left(regexp_replace(mileage, '[^0-9]', '', 'g'), 15), '')::bigint
+              then $2 else mileage end,
             last_service_on = greatest(coalesce(last_service_on, $3::date), $3::date),
             updated_at = now()
       where id = $1`,

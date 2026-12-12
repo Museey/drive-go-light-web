@@ -6,12 +6,14 @@ import { useActionState, useEffect, useMemo, useState, useTransition } from 'rea
 import Link from 'next/link';
 import { bahttext, expiredLines, lineAmount, recTotals, WHT_MIN_BASE, type VatMode } from '@drivegolight/core';
 import { forcedVatMode, vatChoices } from '@/lib/sales-rules';
-import { loadSourceAction, productsByIdsAction, saveDocAction, scanPartAction, searchCustomersAction, searchOpenSourcesAction, searchProductsAction, sourceHoldsStockAction } from './actions';
+import { loadSourceAction, productsByIdsAction, saveDocAction, scanPartAction, searchCustomersAction, searchOpenSourcesAction, searchProductsAction, sourceHoldsStockAction, mileageCheckAction } from './actions';
 import { keyedDoc, keyRows, rowKey, stripRowKeys } from '@/lib/row-key';
 import { plateMatches, vehicleForPlate, vehiclesByMatch } from '@/lib/pick-vehicle';
 import { worthSavingCustomer } from '@/lib/doc-new-customer';
 import { useLiveSearch } from '@/components/use-live-search';
 import { ConfirmSave } from '@/components/confirm-save';
+import { MileageAsk } from '@/components/mileage-ask';
+import { mileageError, mileageQuestion } from '@/lib/mileage-core';
 import { payModeOf } from '@/lib/pay-mode';
 import { DocSteps } from '@/components/doc-steps';
 import type { FormResult } from '@/lib/mutate';
@@ -258,6 +260,7 @@ export function DocEditor({
   const [picked, setPicked] = useState<PickedContact | null>(null);
   const [, startTransition] = useTransition();
   const [confirm, setConfirm] = useState(false);
+  const [kmAsk, setKmAsk] = useState<{ title: string; detail: string } | null>(null);
   const [precheck, setPrecheck] = useState('');
   const [printAfter, setPrintAfter] = useState(false);
   /* โฟกัสช่องยอดเมื่อกด "ชำระบางส่วน" — ใช้ autoFocus ผ่าน state แทนการอ่าน DOM */
@@ -291,7 +294,7 @@ export function DocEditor({
   /* เซิร์ฟเวอร์ตอบผิดพลาด → ปิดแผงยืนยันให้เห็นข้อความข้างบน ไม่ค้างทับหน้า */
   useEffect(() => { if (state.error) setConfirm(false); }, [state]);
   /* ตรวจก่อนเปิดแผง — เงื่อนไขชุดเดียวกับเซิร์ฟเวอร์ จะได้ไม่ต้องกดสองรอบ */
-  const tryConfirm = () => {
+  const tryConfirm = async () => {
     const real = doc.items.filter(isRealItem);
     const bad =
       !doc.partyName.trim() ? 'ต้องระบุชื่อลูกค้า — เลือกจากทะเบียนหรือพิมพ์เอง'
@@ -302,7 +305,19 @@ export function DocEditor({
       : !/^\d{4}-\d{2}-\d{2}$/.test(doc.docDate) ? 'วันที่เอกสารไม่ถูกต้อง'
       : '';
     setPrecheck(bad);
-    if (!bad) setConfirm(true);
+    if (bad) return;
+    /* เลขไมล์เทียบกับประวัติของรถคันนี้ (12 ธ.ค. 2569 · lib/mileage-core.ts)
+       น้อยกว่าครั้งก่อน = บันทึกไม่ได้ · เท่าเดิมหรือไม่ได้กรอก = ถาม "ใช้เลขไมล์เดิมถูกต้องหรือไม่" ก่อน
+       ตรวจไม่สำเร็จ (เน็ตหลุด) ไม่ขวางการบันทึก — เซิร์ฟเวอร์ตรวจซ้ำตอนบันทึกอยู่แล้ว */
+    const km = await mileageCheckAction({
+      kind: doc.kind, vehicleId: doc.vehicleId ?? null, docId: initial.id ?? null,
+      parentDocId: doc.parentDocId ?? null, docDate: doc.docDate, mileage: String(doc.vehicle?.mileage ?? ''),
+    }).catch(() => ({ status: 'ok' as const }));
+    const kmBad = mileageError(km);
+    if (kmBad) { setPrecheck(kmBad); return; }
+    const q = mileageQuestion(km);
+    if (q) { setKmAsk(q); return; }
+    setConfirm(true);
   };
   const [cashAuto, setCashAuto] = useState(Boolean(cashOnOpen));
   const [expiry, setExpiry] = useState<Record<string, string>>(lotExpiry);
@@ -1037,7 +1052,7 @@ export function DocEditor({
 
             <div className="formbar" style={{ marginTop: 14 }}>
               {/* type=button — เปิดแผงยืนยัน ไม่ส่งฟอร์มตรง */}
-              <button className="btn primary" type="button" onClick={() => { setPrintAfter(false); tryConfirm(); }}>
+              <button className="btn primary" type="button" onClick={() => { setPrintAfter(false); void tryConfirm(); }}>
                 {mode === 'new' ? `บันทึก${KIND_LABEL[doc.kind]}` : 'บันทึกการแก้ไข'}
               </button>
               {/* พิมพ์เอกสาร (การ์ดอำพัน — ผู้ใช้กำหนดให้มีทุกเอกสาร): ใบที่บันทึกแล้วเปิดหน้าพิมพ์ทันที ·
@@ -1045,7 +1060,7 @@ export function DocEditor({
               {initial.id ? (
                 <Link className="btn amber" href={`/income/${initial.id}/print`} target="_blank" rel="noreferrer">🖨 พิมพ์เอกสาร</Link>
               ) : (
-                <button className="btn amber" type="button" onClick={() => { setPrintAfter(true); tryConfirm(); }}>🖨 พิมพ์เอกสาร</button>
+                <button className="btn amber" type="button" onClick={() => { setPrintAfter(true); void tryConfirm(); }}>🖨 พิมพ์เอกสาร</button>
               )}
               {precheck ? <span className="chip due" role="alert">{precheck}</span> : null}
               <Link className="btn" href="/income">ยกเลิก</Link>
@@ -1054,6 +1069,13 @@ export function DocEditor({
         </div>
       </div>
 
+      <MileageAsk ask={kmAsk}
+                  onConfirm={() => { setKmAsk(null); setConfirm(true); }}
+                  onEdit={() => {
+                    setKmAsk(null);
+                    const el = document.getElementById('veh-mileage') as HTMLInputElement | null;
+                    el?.focus(); el?.select();
+                  }} />
       <ConfirmSave open={confirm} title={KIND_LABEL[doc.kind]} lines={confirmLines} items={confirmItems}
                    warn={unstockedWarn}
                    /* ใบส่งมอบตัดสต๊อกทันทีที่บันทึก แต่ยังไม่ได้รับเงิน — เตือนตรงจุดสุดท้ายก่อนบันทึก (ผู้ใช้เลือก 4 ต.ค. 2569) */

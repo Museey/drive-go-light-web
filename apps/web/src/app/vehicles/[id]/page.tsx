@@ -4,6 +4,7 @@ import { isUuid } from '@/lib/ids';
 import { query, requireTab } from '@/lib/auth';
 import { Shell } from '@/components/shell';
 import { vehicleHistoryWith } from '@/lib/vehicles';
+import { mileageVisitsWith } from '@/lib/mileage';
 import { baht, KIND_SHORT, thDate } from '@/lib/format';
 
 export const dynamic = 'force-dynamic';
@@ -19,8 +20,9 @@ export default async function VehiclePage({ params }: { params: Promise<{ id: st
   const { id } = await params;
   if (!isUuid(id)) notFound();
 
-  const history = await query((c) => vehicleHistoryWith(c, id));
+  const [history, visits] = await query(async (c) => [await vehicleHistoryWith(c, id), await mileageVisitsWith(c, id)] as const);
   if (!history) notFound();
+  const lastKm = [...visits].reverse().find((x) => x.mileage !== null)?.mileage ?? null;
 
   const { vehicle: v, docs } = history;
   const spec = [v.brand, v.model, v.color].filter(Boolean).join(' · ');
@@ -42,6 +44,8 @@ export default async function VehiclePage({ params }: { params: Promise<{ id: st
               <span className="val" style={v.outstanding > 0.004 ? { color: 'var(--due)' } : undefined}>
                 {v.outstanding > 0.004 ? baht(v.outstanding) : '-'}
               </span></div>
+            <div><span className="lbl">เลขไมล์ล่าสุด</span>
+              <span className="val mono">{lastKm !== null ? `${lastKm.toLocaleString('en-US')} กม.` : '-'}</span></div>
             <div><span className="lbl">เข้าซ่อมล่าสุด</span>
               <span className="val">{v.lastServiceOn ? thDate(v.lastServiceOn) : '-'}</span></div>
           </div>
@@ -49,6 +53,50 @@ export default async function VehiclePage({ params }: { params: Promise<{ id: st
             <Link className="btn primary" href={`/income/new?kind=QT&party=${v.ownerId}`}>เปิดใบเสนอราคา</Link>
           </div>
         </div>
+      </div>
+
+      {/* ประวัติเลขไมล์และการรับประกันรายครั้งที่เข้ารับบริการ (12 ธ.ค. 2569 · lib/mileage.ts)
+          หนึ่งครั้ง = หนึ่งสายเอกสาร (ใบเสนอราคา → ใบส่งมอบ → ใบเสร็จ) · เลขไมล์ใบล่าสุดของสายที่กรอกไว้
+          การรับประกัน = ข้อความรับประกันบนใบเสร็จของครั้งนั้น — ดูได้ว่ารับประกันอะไรไว้ที่เลขไมล์เท่าไร */}
+      <div className="card" style={{ marginBottom: 16 }} id="mileage">
+        <header>
+          <h2>ประวัติเลขไมล์และการรับประกัน</h2>
+          <div className="spacer" />
+          <span className="subtle">{visits.length.toLocaleString('en-US')} ครั้ง · ครั้งล่าสุดอยู่บนสุด</span>
+        </header>
+        {visits.length === 0 ? (
+          <div className="empty">ยังไม่เคยเข้ารับบริการ</div>
+        ) : (
+          <div className="tablewrap">
+            <table className="tbl hist fit">
+              <thead>
+                <tr>
+                  <th className="num">ครั้งที่</th><th>วันที่</th>
+                  <th className="num">เลขไมล์</th><th className="num">วิ่งเพิ่ม</th>
+                  <th>เอกสาร</th><th>การรับประกัน</th>
+                </tr>
+              </thead>
+              <tbody>
+                {[...visits].reverse().map((x) => (
+                  <tr key={x.no}>
+                    <td className="num">{x.no}</td>
+                    <td>{thDate(x.visitOn)}</td>
+                    <td className="num mono">{x.mileage !== null ? x.mileage.toLocaleString('en-US') : '-'}</td>
+                    <td className="num mono">{x.delta !== null ? `+${x.delta.toLocaleString('en-US')}` : '-'}</td>
+                    <td className="mono">
+                      {x.docs.map((d, i) => (
+                        <span key={d.id}>{i ? ' → ' : ''}
+                          <Link href={`/income/${d.id}`} style={{ textDecoration: 'underline' }}>{d.docNo}</Link>
+                        </span>
+                      ))}
+                    </td>
+                    <td style={{ whiteSpace: 'pre-wrap' }}>{x.warranty ?? '-'}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
       </div>
 
       <div className="card">
@@ -66,6 +114,7 @@ export default async function VehiclePage({ params }: { params: Promise<{ id: st
               <thead>
                 <tr>
                   <th>เลขที่</th><th>ชนิด</th><th>วันที่</th>
+                  <th className="num">เลขไมล์</th>
                   <th className="num">รวมทั้งสิ้น</th>
                   <th className="num">คงค้าง</th>
                   <th>สถานะ</th>
@@ -79,6 +128,7 @@ export default async function VehiclePage({ params }: { params: Promise<{ id: st
                     </td>
                     <td>{KIND_SHORT[d.kind] ?? d.kind}</td>
                     <td>{thDate(d.docDate)}</td>
+                    <td className="num mono">{d.mileage !== null ? d.mileage.toLocaleString('en-US') : '-'}</td>
                     <td className="num mono">{baht(d.grandTotal)}</td>
                     <td className="num mono" style={d.outstanding > 0.004 ? { color: 'var(--due)' } : undefined}>
                       {d.outstanding > 0.004 ? baht(d.outstanding) : '-'}

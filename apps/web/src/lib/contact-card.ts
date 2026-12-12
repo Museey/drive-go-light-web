@@ -85,7 +85,7 @@ export function contactDetailRows(c: {
 export function contactHistoryCard(
   d: {
     id: string; kind: string; docNo: string; docDate: string; payable: number; paid: number; outstanding: number;
-    dueDate?: string | null; hasReceipt?: boolean; vehiclePlate?: string;
+    dueDate?: string | null; hasReceipt?: boolean; vehiclePlate?: string; mileage?: number | null;
   },
   partyName: string,
   todayIso = '',
@@ -108,6 +108,7 @@ export function contactHistoryCard(
     name: partyName || '-',
     /* ทะเบียนรถที่ซ่อมในใบนั้น (ผู้ใช้ขอ 23 ต.ค. 2569) — ลูกค้ารายเดียวมีรถหลายคันได้ */
     plate: d.vehiclePlate ?? '',
+    mileage: d.mileage ?? null,
     date: d.docDate,
     amount: d.payable,
     outstanding: d.outstanding,

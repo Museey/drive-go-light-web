@@ -4,10 +4,11 @@ import { kitLineName, searchKits } from '@/lib/kits';
 import { revalidatePath } from 'next/cache';
 import { redirect } from 'next/navigation';
 import {
-  productsByIds, saveSalesDoc, scanForDoc, searchCustomers, searchProducts, voidSalesChain, voidSalesDoc,
+  checkDocMileage, productsByIds, saveSalesDoc, scanForDoc, searchCustomers, searchProducts, voidSalesChain, voidSalesDoc,
   type DocScan, type PickedContact, type PickedProduct, type SalesDocInput, openDocsFor, loadDocForCopy, type OpenDoc,
   docHoldsStock } from '@/lib/sales';
 import { isUuid } from '@/lib/ids';
+import type { MileageCheck } from '@/lib/mileage-core';
 import { friendlyDbError, type FormResult } from '@/lib/mutate';
 import { safeBack, withSaved } from '@/lib/saved-target';
 
@@ -123,6 +124,18 @@ export async function loadSourceAction(id: string): Promise<SalesDocInput | null
 }
 
 /** ใบต้นทางตัดสต๊อกไปแล้วไหม — ฟอร์มใบเสร็จใช้บอกว่าใบนี้ไม่ตัดซ้ำ (เซิร์ฟเวอร์ตัดสินเองอีกรอบตอนบันทึก) */
+/** เลขไมล์ของใบที่กำลังบันทึกเทียบกับประวัติของรถคันนั้น (doc-editor.tsx เรียกก่อนเปิดแผงยืนยัน) */
+export async function mileageCheckAction(opts: {
+  kind: string; vehicleId: string | null; docId: string | null; parentDocId: string | null;
+  docDate: string; mileage: string;
+}): Promise<MileageCheck> {
+  const ok = (v: string | null) => v === null || isUuid(v);
+  if (!ok(opts.vehicleId) || !ok(opts.docId) || !ok(opts.parentDocId) || !/^\d{4}-\d{2}-\d{2}$/.test(opts.docDate)) {
+    return { status: 'ok' };
+  }
+  return checkDocMileage({ ...opts, mileage: String(opts.mileage ?? '') });
+}
+
 export async function sourceHoldsStockAction(id: string): Promise<boolean> {
   return isUuid(id) ? docHoldsStock(id) : false;
 }

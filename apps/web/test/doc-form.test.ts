@@ -54,10 +54,12 @@ describe('โครงฟอร์ม', () => {
 describe('แผงยืนยันบันทึก "ตรวจสอบถูกต้องแล้ว:"', () => {
   it('ปุ่มบันทึกในฟอร์มเป็น type=button เปิดแผง · ปุ่ม submit จริงอยู่ในแผง', () => {
     /* ปุ่มบันทึกเป็น type=button ที่ตรวจเงื่อนไขก่อนแล้วค่อยเปิดแผง (tryConfirm → setConfirm(true)) */
-    expect(src).toMatch(/type="button" onClick=\{\(\) => \{ setPrintAfter\(false\); tryConfirm\(\); \}\}/);
+    expect(src).toMatch(/type="button" onClick=\{\(\) => \{ setPrintAfter\(false\); void tryConfirm\(\); \}\}/);
     /* ปุ่มพิมพ์เอกสาร (อำพัน) อยู่ข้างปุ่มบันทึก */
     expect(src).toMatch(/className="btn amber"[^>]*>🖨 พิมพ์เอกสาร/);
-    expect(src).toMatch(/if \(!bad\) setConfirm\(true\)/);
+    /* ตรวจเงื่อนไข → ตรวจเลขไมล์เทียบประวัติรถ (12 ธ.ค. 2569 · ถามยืนยันถ้าเท่าเดิม) → เปิดแผง */
+    expect(src).toMatch(/if \(bad\) return;/);
+    expect(src).toMatch(/if \(q\) \{ setKmAsk\(q\); return; \}\s+setConfirm\(true\)/);
     expect(src).toContain('<ConfirmSave');
     expect(confirm).toContain('ตรวจสอบถูกต้องแล้ว:');
     expect(confirm).toMatch(/className="btn ok" type="submit"/);
