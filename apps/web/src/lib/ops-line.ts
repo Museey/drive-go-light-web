@@ -11,6 +11,7 @@ import {
 import { recordError } from './ops';
 import { appUrl, newSetupToken, shopSetupUrl, type OperatorSession } from './ops-auth';
 import { REJECT_REASONS } from './request-reasons';
+import { TRIAL_DAYS, trialDaysOf } from './license-window';
 import { lineApprovedText, lineRejectedText } from './signup-core';
 
 /**
@@ -84,8 +85,10 @@ export async function notifyTeamOfSignup(id: string): Promise<void> {
       const err = await pushLineMessages(r.line_user_id, teamNoticeMessages({
         code: r.code ?? null, shopName: r.shop_name ?? '', shopProvince: r.shop_province ?? '',
         ctype: r.ctype ?? '', vatRegistered: !!r.vat_registered,
-        amountDue: Number(r.amount_due), amountPaid: Number(r.amount_paid),
-        paidAt: new Date(r.paid_at).toISOString(),
+        /* ใบทดลองใช้ (047) ไม่มียอดที่โอน — signup_notice ของ 045 คืนคอลัมน์เดิม ค่าเป็น null */
+        ...(r.amount_paid === null
+          ? { trialDays: TRIAL_DAYS, amountDue: null, amountPaid: null, paidAt: null }
+          : { amountDue: Number(r.amount_due), amountPaid: Number(r.amount_paid), paidAt: new Date(r.paid_at).toISOString() }),
       }, id, tokens[r.token_no - 1]!, appUrl()));
       if (err) await note('/signup (แจ้งทีมทาง LINE)', new Error(err));
     }
@@ -159,7 +162,7 @@ export async function handleTeamPostback(e: LinePostbackEvent): Promise<boolean>
         at: r.decided_at ? new Date(r.decided_at).toISOString() : null,
       }))]);
     } else if (p.kind === 'approve') {
-      await reply(e, [confirmApproveMessage(r.shop_name ?? '', Number(r.amount_paid), next)]);
+      await reply(e, [confirmApproveMessage(r.shop_name ?? '', r.amount_paid === null ? null : Number(r.amount_paid), next, TRIAL_DAYS)]);
     } else if (p.kind === 'reject') {
       await reply(e, [rejectReasonsMessage(r.shop_name ?? '', p.token)]);
     } else {
@@ -201,7 +204,8 @@ async function decide(e: LinePostbackEvent, token: string): Promise<void> {
   const id = r.request_id as string;
   const shop = String(r.shop_name ?? '');
   const message = r.approved
-    ? lineApprovedText({ shop, email: String(r.owner_email ?? ''), link: shopSetupUrl(appUrl(), setup.token), code: r.code ?? null })
+    ? lineApprovedText({ shop, email: String(r.owner_email ?? ''), link: shopSetupUrl(appUrl(), setup.token), code: r.code ?? null,
+                         trialDays: trialDaysOf(r.expires_on) })
     : lineRejectedText({ shop, reason: String(r.reason ?? ''), code: r.code ?? null });
   const sent = await sendToApplicant(r.applicant_line ?? null, message, async (error) => {
     await withoutTenant((c) => c.query(`select ops.line_mark_notified($1, $2, $3)`, [e.userId, id, error]));

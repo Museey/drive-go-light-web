@@ -49,4 +49,5 @@ export const EXPECTED_MIGRATIONS: readonly string[] = [
   '044_signup_line.sql',
   '045_line_approve.sql',
   '046_help_bot.sql',
+  '047_trial_signup.sql',
 ];

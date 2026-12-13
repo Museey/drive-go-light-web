@@ -1,3 +1,4 @@
+import { TRIAL_DAYS } from '@/lib/license-window';
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
 import { requireOperator } from '@/lib/ops-auth';
@@ -29,7 +30,7 @@ export default async function OpsRequestPage({ params }: { params: Promise<{ id:
   /* ทีละคิวรี ไม่ยิงพร้อมกัน — แต่ละตัวยืมสายเชื่อมต่อของตัวเอง (ดูเหตุ 502 วันที่ 28 พ.ย. 2569 ใน app/page.tsx) */
   const line = await getRequestLine(session, id);
 
-  const off = Math.abs(r.amountPaid - r.amountDue) >= 0.005;
+  const off = !r.trial && Math.abs(r.amountPaid! - r.amountDue!) >= 0.005;
   const branch = r.branchNo === null ? null : r.branchNo === '00000' ? 'สำนักงานใหญ่' : `สาขาที่ ${r.branchNo}`;
 
   return (
@@ -37,21 +38,29 @@ export default async function OpsRequestPage({ params }: { params: Promise<{ id:
       current="/ops/requests"
       email={session.email}
       title={r.shopName}
-      sub={`ใบสมัครใหม่ · ส่งเมื่อ ${thDateTime(r.at)}`}
+      sub={`${r.trial ? `ใบสมัครทดลองใช้ ${TRIAL_DAYS} วัน` : 'ใบสมัครใหม่'} · ส่งเมื่อ ${thDateTime(r.at)}`}
       actions={<Link className="btn" href="/ops/requests">← คำขอทั้งหมด</Link>}
     >
       <div className="grid g2" style={{ alignItems: 'start' }}>
         <div>
           <div className="card" style={{ marginBottom: 14 }}>
-            <header><h2>การชำระเงิน</h2></header>
+            <header><h2>{r.trial ? 'ทดลองใช้' : 'การชำระเงิน'}</h2></header>
             <div className="body">
               <table className="tbl"><tbody>
-                <Row k="ยอดที่ต้องโอน">{baht(r.amountDue)} บาท ({r.years} ปี{r.wht ? ' · หัก ณ ที่จ่าย 3%' : ''})</Row>
+                {r.trial ? (
+                  /* ใบทดลองใช้ (047) — ไม่มีการโอน อนุมัติแล้วเปิดอู่โดยไม่บันทึกลิขสิทธิ์ */
+                  <Row k="รูปแบบ">
+                    <b>ทดลองใช้ฟรี {TRIAL_DAYS} วัน</b> — ไม่มีการโอนเงิน
+                    <div className="subtle" style={{ fontSize: 12.5 }}>ครบแล้วลูกค้าแจ้งชำระที่หน้าลิขสิทธิ์ของอู่ (คำขอต่ออายุ)</div>
+                  </Row>
+                ) : (<>
+                <Row k="ยอดที่ต้องโอน">{baht(r.amountDue!)} บาท ({r.years} ปี{r.wht ? ' · หัก ณ ที่จ่าย 3%' : ''})</Row>
                 <Row k="ยอดที่ลูกค้าแจ้ง">
-                  <b style={{ color: off ? 'var(--due)' : undefined }}>{baht(r.amountPaid)} บาท</b>
+                  <b style={{ color: off ? 'var(--due)' : undefined }}>{baht(r.amountPaid!)} บาท</b>
                   {off ? <div style={{ color: 'var(--due)', fontSize: 12.5 }}>ไม่ตรงกับยอดที่ต้องโอน</div> : null}
                 </Row>
-                <Row k="เวลาที่โอน (ตามสลิป)">{thDateTime(r.paidAt)}</Row>
+                <Row k="เวลาที่โอน (ตามสลิป)">{thDateTime(r.paidAt!)}</Row>
+                </>)}
                 {/* ลูกค้าอ้างรหัสนี้ในแชต LINE — ใบที่ส่งก่อนมีรหัส (044) ไม่มีค่า */}
                 <Row k="รหัสใบสมัคร">
                   {line?.code ? <span className="mono" data-testid="request-code">{line.code}</span> : '-'}
@@ -60,14 +69,14 @@ export default async function OpsRequestPage({ params }: { params: Promise<{ id:
                   </div>
                 </Row>
               </tbody></table>
-              {r.hasSlip ? (
+              {r.trial ? null : r.hasSlip ? (
                 <a href={`/ops/requests/${r.id}/file/slip`} target="_blank" rel="noopener">
                   {/* eslint-disable-next-line @next/next/no-img-element -- รูปจากฐานข้อมูลผ่าน route ที่ตรวจ session */}
                   <img src={`/ops/requests/${r.id}/file/slip`} alt="สลิปการโอน"
                        style={{ maxWidth: '100%', maxHeight: 560, border: '1px solid var(--line)', borderRadius: 6, marginTop: 12 }} />
                 </a>
               ) : <div className="subtle" style={{ marginTop: 12 }}>รูปสลิปถูกลบตามรอบเก็บกวาดแล้ว</div>}
-              {r.hasWhtCert ? (
+              {r.trial ? null : r.hasWhtCert ? (
                 <div style={{ marginTop: 10 }}>
                   <a href={`/ops/requests/${r.id}/file/wht`} target="_blank" rel="noopener">เปิดหนังสือรับรองการหักภาษี ณ ที่จ่าย (50 ทวิ)</a>
                 </div>
@@ -80,7 +89,8 @@ export default async function OpsRequestPage({ params }: { params: Promise<{ id:
             <div className="body">
               {/* ตัวเดียวทั้งก่อนและหลังตัดสิน — อนุมัติแล้วหน้าโหลดข้อมูลใหม่เป็น "อนุมัติแล้ว"
                   ถ้าสลับไปเป็นอีกคอมโพเนนต์ กล่องลิงก์ตั้งรหัสผ่านที่ขึ้นได้ครั้งเดียวจะหายไปกับมัน */}
-              <DecideForm id={r.id} shopName={r.shopName} amount={baht(r.amountPaid)} ownerEmail={r.ownerEmail}
+              <DecideForm id={r.id} shopName={r.shopName} amount={r.trial ? null : baht(r.amountPaid!)}
+                          trialDays={r.trial ? TRIAL_DAYS : null} ownerEmail={r.ownerEmail}
                           line={{
                             configured: lineConfigured(), linked: !!line?.linkedAt,
                             notifiedAt: line?.notifiedAt ? thDateTime(line.notifiedAt) : null,

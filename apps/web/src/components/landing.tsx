@@ -1,3 +1,4 @@
+import { TRIAL_DAYS } from '@/lib/license-window';
 import type { CSSProperties } from 'react';
 import { VENDOR } from '@/lib/vendor';
 import { LandingFoot, LandingFonts, LandingTop } from './landing-chrome';
@@ -23,7 +24,7 @@ export function Landing() {
         <main id="lp-main"><section className="lp-hero"><div className="lp-glow" aria-hidden="true"><i></i><i></i><i></i></div>
         <div className="lp-in"><div className="lp-hero-copy"><h1><span className="ln"><span>งานเอกสารทั้งอู่</span></span><span className="ln"><span>จบในเว็บเดียว</span></span></h1>
         <p className="lp-lead">ตั้งแต่ลูกค้าขับรถเข้ามา จนปิดงานและเก็บเงินครบ — ใบเสนอราคา ใบส่งมอบงาน ใบกำกับภาษี ใบเสร็จ สต๊อกอะไหล่ ลูกหนี้ เจ้าหนี้ และกำไรขาดทุน อยู่ในที่เดียวกัน เปิดจากคอมพิวเตอร์หน้าร้าน แท็บเล็ตหน้าเคาน์เตอร์ หรือมือถือของช่างก็ได้ ข้อมูลตรงกันทุกเครื่อง</p>
-        <div className="lp-cta"><a className="btn lp-btn lp-btn-go" href="/signup">สมัครใช้บริการ</a><a className="btn lp-btn lp-btn-ghost" href="/login">เข้าสู่ระบบ</a><a className="btn lp-btn lp-btn-ghost" href="#features">ดูว่าทำอะไรได้บ้าง</a></div>
+        <div className="lp-cta"><a className="btn lp-btn lp-btn-go" href="/signup">สมัครใช้บริการ</a><a className="btn lp-btn lp-btn-ghost" href="/signup?mode=trial">ทดลองใช้ฟรี {TRIAL_DAYS} วัน</a><a className="btn lp-btn lp-btn-ghost" href="/login">เข้าสู่ระบบ</a><a className="btn lp-btn lp-btn-ghost" href="#features">ดูว่าทำอะไรได้บ้าง</a></div>
         <p className="lp-micro">ข้อมูลเป็นของอู่ ส่งออกเก็บไว้เองได้ทุกเมื่อ</p>
         </div>
         <div className="lp-scene"><img src="/garage-lines.svg" alt="" width="1024" height="652" decoding="async"/></div>
@@ -188,7 +189,7 @@ export function Landing() {
         <section className="lp-sec lp-endcta"><div className="lp-in"><div className="lp-end" data-reveal><div className="lp-glow" aria-hidden="true"><i></i><i></i><i></i></div>
         <h2>ให้เราช่วยจัดการงานเอกสารของอู่คุณไหม</h2>
         <p className="lp-sub">ใช้อยู่แล้วกดเข้าสู่ระบบได้เลย ยังไม่มีบัญชีอู่ สมัครใช้บริการออนไลน์ หรือติดต่อเราให้ช่วยเปิดให้</p>
-        <div className="lp-cta"><a className="btn lp-btn lp-btn-go" href="/signup">สมัครใช้บริการ</a><a className="btn lp-btn lp-btn-ghost" href="/login">เข้าสู่ระบบ</a><a className="btn lp-btn lp-btn-ghost" href={VENDOR.telHref}>โทร {VENDOR.tel}</a><a className="btn lp-btn lp-btn-ghost" href={VENDOR.line} target="_blank" rel="noreferrer noopener">ทักทาง LINE</a></div>
+        <div className="lp-cta"><a className="btn lp-btn lp-btn-go" href="/signup">สมัครใช้บริการ</a><a className="btn lp-btn lp-btn-ghost" href="/signup?mode=trial">ทดลองใช้ฟรี {TRIAL_DAYS} วัน</a><a className="btn lp-btn lp-btn-ghost" href="/login">เข้าสู่ระบบ</a><a className="btn lp-btn lp-btn-ghost" href={VENDOR.telHref}>โทร {VENDOR.tel}</a><a className="btn lp-btn lp-btn-ghost" href={VENDOR.line} target="_blank" rel="noreferrer noopener">ทักทาง LINE</a></div>
         </div>
         </div>
         </section>

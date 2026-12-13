@@ -8,10 +8,22 @@
 import type pg from 'pg';
 import { today } from '@drivegolight/core';
 
-/** ทดลองใช้ฟรีกี่วัน — ยกมาจากโปรแกรมเดิม */
-export const TRIAL_DAYS = 15;
+/** ทดลองใช้ฟรีกี่วัน — 60 วัน (ผู้ใช้เลือก 13 ธ.ค. 2569 พร้อมทางสมัครทดลองใช้ · 047) เดิม 15 ตามโปรแกรมเดิม */
+export const TRIAL_DAYS = 60;
 
 export type LicenseMode = 'trial' | 'active' | 'expired';
+
+/**
+ * อนุมัติใบสมัครแล้วเป็นทดลองใช้ไหม — อ่านจากวันหมดอายุที่การอนุมัติคืนมา (ops.decide_request_core · 047)
+ * ใบทดลองใช้ได้ "วันนี้ + 60" · ใบที่จ่ายเงินได้อย่างน้อย 365 วัน จึงแยกกันได้ไม่กำกวม
+ * คืนจำนวนวันทดลองใช้ (ใส่ในข้อความแจ้งผู้สมัคร) หรือ null = ใบที่จ่ายเงิน
+ */
+export function trialDaysOf(expiresOn: unknown, todayIso = today()): number | null {
+  if (!expiresOn) return null;
+  const iso = expiresOn instanceof Date ? expiresOn.toISOString().slice(0, 10) : String(expiresOn).slice(0, 10);
+  const days = Math.round((Date.parse(iso) - Date.parse(todayIso)) / 86_400_000);
+  return days > 0 && days <= TRIAL_DAYS ? TRIAL_DAYS : null;
+}
 
 export interface LicenseStatus {
   mode: LicenseMode;

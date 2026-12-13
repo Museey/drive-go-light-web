@@ -1,3 +1,4 @@
+import { TRIAL_DAYS } from '@/lib/license-window';
 import Link from 'next/link';
 import { requireOperator } from '@/lib/ops-auth';
 import { listRequests, type RequestStatus } from '@/lib/ops-console';
@@ -70,7 +71,7 @@ export default async function OpsRequestsPage({
                 </thead>
                 <tbody>
                   {rows.map((r) => {
-                    const off = Math.abs(r.amountPaid - r.amountDue) >= 0.005;
+                    const off = !r.trial && Math.abs(r.amountPaid! - r.amountDue!) >= 0.005;
                     return (
                       <tr key={r.id}>
                         <td>{thDateTime(r.at)}</td>
@@ -79,15 +80,15 @@ export default async function OpsRequestsPage({
                           <div className="subtle" style={{ fontSize: 12 }}>{r.shopProvince} · {r.ownerEmail}</div>
                         </td>
                         <td>
-                          ใบสมัคร
+                          {r.trial ? <b>ทดลองใช้ {TRIAL_DAYS} วัน</b> : 'ใบสมัคร'}
                           <div className="subtle" style={{ fontSize: 12 }}>
                             {r.ctype === 'juristic' ? 'นิติบุคคล' : 'บุคคลธรรมดา'}
                             {r.vatRegistered ? ' · จด VAT' : ' · ไม่จด VAT'}
                           </div>
                         </td>
                         <td className="num">
-                          {baht(r.amountPaid)}
-                          {off ? <div style={{ fontSize: 12, color: 'var(--due)' }}>ควรได้ {baht(r.amountDue)}</div> : null}
+                          {r.trial ? <span className="subtle">ไม่โอน</span> : baht(r.amountPaid!)}
+                          {off ? <div style={{ fontSize: 12, color: 'var(--due)' }}>ควรได้ {baht(r.amountDue!)}</div> : null}
                         </td>
                         <td>
                           <span style={{ color: STATUS_COLOR[r.status], fontWeight: 600 }}>{STATUS_LABEL[r.status]}</span>

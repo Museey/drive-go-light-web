@@ -17,6 +17,10 @@ interface Props {
   price: { perYear: number; vatRate: number; whtRate: number };
   quotes: { plain: Quote; wht: Quote };
   vendor: { name: string; bank: string; accountName: string; accountNo: string; lineId: string; line: string };
+  /** ทดลองใช้ฟรีกี่วัน (license-window.ts · TRIAL_DAYS) */
+  trialDays: number;
+  /** เปิดหน้ามาด้วย ?mode=trial — เลือกทดลองใช้ไว้ให้ */
+  initialMode: 'trial' | 'paid';
 }
 
 /** กรอบช่องกรอก — ข้อความผิดของช่องนั้นอยู่ใต้ช่องเสมอ */
@@ -80,8 +84,11 @@ function Attach({ id, label, req, hint, err, file, onFile }: {
   );
 }
 
-export function SignupForm({ provinces, price, quotes, vendor }: Props) {
+export function SignupForm({ provinces, price, quotes, vendor, trialDays, initialMode }: Props) {
   const formRef = useRef<HTMLFormElement>(null);
+  /* ทดลองใช้ (047 · ผู้ใช้ขอ 13 ธ.ค. 2569) — กรอกข้อมูลครบเหมือนเดิม ไม่มีส่วนโอนเงิน · ทีมอนุมัติก่อนเปิดอู่ */
+  const [mode, setMode] = useState<'trial' | 'paid'>(initialMode);
+  const trial = mode === 'trial';
   const [ctype, setCtype] = useState<CustomerType | ''>('');
   const [vat, setVat] = useState('');
   const [branch, setBranch] = useState('');
@@ -91,7 +98,7 @@ export function SignupForm({ provinces, price, quotes, vendor }: Props) {
   const [cert, setCert] = useState<{ blob: Blob; url: string } | null>(null);
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [alert, setAlert] = useState('');
-  const [done, setDone] = useState<{ email: string; wht: boolean; cert: boolean; code: string | null } | null>(null);
+  const [done, setDone] = useState<{ email: string; wht: boolean; cert: boolean; code: string | null; trial: boolean } | null>(null);
   const [pending, start] = useTransition();
 
   const juristic = ctype === 'juristic';
@@ -118,7 +125,7 @@ export function SignupForm({ provinces, price, quotes, vendor }: Props) {
     const fd = new FormData(e.currentTarget);
     const check = checkSignup((k) => String(fd.get(k) ?? ''));
     const errs: Record<string, string> = check.ok ? {} : { ...check.errors };
-    if (!slip) errs.slip = 'กรุณาแนบรูปสลิปการโอนเงิน';
+    if (!trial && !slip) errs.slip = 'กรุณาแนบรูปสลิปการโอนเงิน';
     if (Object.keys(errs).length) {
       setErrors(errs);
       setAlert(`ยังมีข้อมูลที่ต้องแก้ไข ${Object.keys(errs).length} รายการ กรุณาตรวจสอบช่องที่มีกรอบสีแดง`);
@@ -126,12 +133,14 @@ export function SignupForm({ provinces, price, quotes, vendor }: Props) {
       return;
     }
 
-    fd.set('slip', new File([slip!.blob], 'slip.jpg', { type: 'image/jpeg' }));
-    if (cert) fd.set('wht_cert', new File([cert.blob], 'wht.jpg', { type: 'image/jpeg' }));
+    if (!trial) {
+      fd.set('slip', new File([slip!.blob], 'slip.jpg', { type: 'image/jpeg' }));
+      if (cert) fd.set('wht_cert', new File([cert.blob], 'wht.jpg', { type: 'image/jpeg' }));
+    }
     start(async () => {
       const r = await submitSignupAction(fd);
       if (r.ok) {
-        setDone({ email: String(fd.get('c_email') ?? ''), wht: juristic && wht === 'yes', cert: !!cert, code: r.code ?? null });
+        setDone({ email: String(fd.get('c_email') ?? ''), wht: !trial && juristic && wht === 'yes', cert: !trial && !!cert, code: r.code ?? null, trial });
         window.scrollTo({ top: 0, behavior: 'smooth' });
         return;
       }
@@ -144,7 +153,7 @@ export function SignupForm({ provinces, price, quotes, vendor }: Props) {
   if (done) {
     return (
       <section className="card su-card su-done" aria-live="polite">
-        <h2><span className="su-num">✓</span>ได้รับใบสมัครและหลักฐานการโอนแล้ว</h2>
+        <h2><span className="su-num">✓</span>{done.trial ? `ได้รับใบสมัครทดลองใช้ ${trialDays} วันแล้ว` : 'ได้รับใบสมัครและหลักฐานการโอนแล้ว'}</h2>
         {/* รหัสใบสมัคร (044) — LINE ส่งข้อความหาใครได้ต้องให้คนนั้นทักเข้ามาก่อน
             ผู้สมัครจึงส่งรหัสนี้เข้า LINE เอง แล้วระบบส่งลิงก์ตั้งรหัสผ่านกลับไปที่แชตเดิม
             ไม่ส่งก็สมัครได้ — ทีมส่งลิงก์ทางอีเมลแทน (ผู้ใช้เลือก 25 พ.ย. 2569) */}
@@ -161,7 +170,9 @@ export function SignupForm({ provinces, price, quotes, vendor }: Props) {
               (ข้อความถูกพิมพ์ไว้ให้แล้ว กดส่งได้เลย) — เพื่อรับลิงก์เข้าใช้งานทางแชต
             </li>
           ) : null}
-          <li>ทีมงานตรวจยอดเงินเข้าบัญชีภายใน 1 วันทำการ</li>
+          {done.trial
+            ? <li>ทีมงานตรวจข้อมูลภายใน 1 วันทำการ — อนุมัติแล้วใช้งานได้ฟรี {trialDays} วันนับจากวันที่อนุมัติ ครบแล้วแจ้งชำระที่เมนู 08 ลิขสิทธิ์การใช้งาน ข้อมูลที่ทำไว้อยู่ครบ</li>
+            : <li>ทีมงานตรวจยอดเงินเข้าบัญชีภายใน 1 วันทำการ</li>}
           {done.code ? (
             <li>
               เมื่ออนุมัติแล้ว ระบบส่ง<b>ลิงก์ตั้งรหัสผ่าน</b>ให้ทางแชต LINE นั้นโดยอัตโนมัติ — ใช้อีเมล <b>{done.email}</b> เข้าสู่ระบบ
@@ -203,6 +214,18 @@ export function SignupForm({ provinces, price, quotes, vendor }: Props) {
     <form ref={formRef} autoComplete="off" noValidate onSubmit={onSubmit}>
       {/* ช่องกับดักบอต — คนมองไม่เห็นและกดไปไม่ถึง */}
       <input className="su-trap" name="website" tabIndex={-1} aria-hidden="true" autoComplete="off" />
+
+      <section className="card su-card" data-k="mode">
+        <h2><span className="su-num">●</span>รูปแบบการสมัคร</h2>
+        <div className="su-opts">
+          <Opt name="mode" value="trial" title={`ทดลองใช้ฟรี ${trialDays} วัน`}
+               sub="ไม่ต้องโอนเงิน — ทีมงานตรวจข้อมูลแล้วเปิดให้ใช้ · ครบแล้วแจ้งชำระที่หน้าลิขสิทธิ์ ข้อมูลที่ทำไว้อยู่ครบ"
+               checked={trial} onPick={() => setMode('trial')} />
+          <Opt name="mode" value="paid" title="สมัครใช้งาน 1 ปี"
+               sub={`โอนค่าบริการ ${bahtText(quotes.plain.total)} บาท แล้วแนบสลิป — ทีมงานตรวจยอดเข้าบัญชีก่อนเปิดใช้งาน`}
+               checked={!trial} onPick={() => setMode('paid')} />
+        </div>
+      </section>
 
       <section className="card su-card">
         <h2><span className="su-num">1</span>ประเภทผู้สมัคร</h2>
@@ -318,6 +341,7 @@ export function SignupForm({ provinces, price, quotes, vendor }: Props) {
         </div>
       </section>
 
+      {trial ? null : (
       <section className="card su-card">
         <h2><span className="su-num">4</span>ชำระค่าบริการ</h2>
         <p className="su-sub">โอนเงินเข้าบัญชีด้านล่าง แล้วแนบสลิป — ทีมงานตรวจยอดเข้าบัญชีก่อนเปิดใช้งาน</p>
@@ -365,9 +389,10 @@ export function SignupForm({ provinces, price, quotes, vendor }: Props) {
           ) : null}
         </div>
       </section>
+      )}
 
       <section className="card su-card">
-        <h2><span className="su-num">5</span>ยืนยันข้อมูล</h2>
+        <h2><span className="su-num">{trial ? 4 : 5}</span>ยืนยันข้อมูล</h2>
         <div className={errors.ok1 ? 'su-f bad' : 'su-f'} data-k="ok1">
           <label className="su-chk">
             <input type="checkbox" name="ok1" onChange={() => clear('ok1')} />
@@ -387,7 +412,7 @@ export function SignupForm({ provinces, price, quotes, vendor }: Props) {
       {alert ? <div className="err su-alert" role="alert">{alert}</div> : null}
       <div className="su-actions">
         <button type="submit" className="btn primary" disabled={pending}>
-          {pending ? 'กำลังส่งใบสมัคร…' : 'ส่งใบสมัคร'}
+          {pending ? 'กำลังส่งใบสมัคร…' : trial ? `ส่งใบสมัครทดลองใช้ ${trialDays} วัน` : 'ส่งใบสมัคร'}
         </button>
       </div>
     </form>

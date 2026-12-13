@@ -41,12 +41,13 @@ export const lineSigned = (secret: string, body: string): Record<string, string>
 });
 
 /** กรอกใบสมัครครบทุกช่องแล้วกดส่ง — คืนกล่องหน้าจอสำเร็จ (.su-done) */
-export async function sendSignup(page: Page, a: { tag: string; email: string; shop: string }): Promise<Locator> {
-  const { tag, email, shop } = a;
+export async function sendSignup(page: Page, a: { tag: string; email: string; shop: string; trial?: boolean }): Promise<Locator> {
+  const { tag, email, shop, trial } = a;
   /* หน้าสมัครจำกัด 5 ใบต่อชั่วโมงต่อไอพี — สามขนาดจอรันซ้ำสองรอบก็ชนแล้ว จึงให้แต่ละรอบเป็นคนละไอพี */
   await page.setExtraHTTPHeaders({ 'x-forwarded-for': `198.51.100.${1 + randomBytes(1)[0]! % 250}` });
 
-  await page.goto('/signup');
+  /* ทดลองใช้ (047) — ลิงก์ ?mode=trial เลือกไว้ให้ ไม่มีส่วนโอนเงิน */
+  await page.goto(trial ? '/signup?mode=trial' : '/signup');
   await page.locator('input[name="ctype"][value="juristic"]').check();
   await page.locator('input[name="vat"][value="yes"]').check();
   await page.locator('#prefix').selectOption('co');
@@ -65,14 +66,16 @@ export async function sendSignup(page: Page, a: { tag: string; email: string; sh
   await page.locator('#c_name').fill('สมชาย ใจดี');
   await page.locator('#c_tel').fill('0812345678');
   await page.locator('#c_email').fill(email);
-  await page.locator('#paid_amount').fill('3852');
-  /* 00:00 ของวันนี้ — ไม่มีทางอยู่ในอนาคตไม่ว่าเทสต์รันกี่โมง */
-  await page.locator('input[name="paid_time"]').fill('00:00');
-  await page.locator('#slip-pick').setInputFiles({ name: 'slip.png', mimeType: 'image/png', buffer: PNG });
-  await expect(page.getByAltText('สลิปการโอนเงิน')).toBeVisible();
+  if (!trial) {
+    await page.locator('#paid_amount').fill('3852');
+    /* 00:00 ของวันนี้ — ไม่มีทางอยู่ในอนาคตไม่ว่าเทสต์รันกี่โมง */
+    await page.locator('input[name="paid_time"]').fill('00:00');
+    await page.locator('#slip-pick').setInputFiles({ name: 'slip.png', mimeType: 'image/png', buffer: PNG });
+    await expect(page.getByAltText('สลิปการโอนเงิน')).toBeVisible();
+  }
   await page.locator('input[name="ok1"]').check();
   await page.locator('input[name="ok2"]').check();
-  await page.getByRole('button', { name: 'ส่งใบสมัคร', exact: true }).click();
+  await page.getByRole('button', { name: trial ? /^ส่งใบสมัครทดลองใช้/ : /^ส่งใบสมัคร$/ }).click();
 
   const done = page.locator('.su-done');
   await expect(done).toBeVisible({ timeout: 20_000 });

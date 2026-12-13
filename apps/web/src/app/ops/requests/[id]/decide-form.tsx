@@ -89,8 +89,9 @@ function ResendLink({ id, shopName, ownerEmail, line }: {
  * อนุมัติ / ปฏิเสธ — ต้องเลือกก่อนว่าจะทำอะไร แล้วยืนยันอีกชั้น (ผู้ใช้เลือก 25 พ.ย. 2569)
  * อนุมัติแล้วเปิดอู่ทันทีและย้อนไม่ได้ ปุ่มสองปุ่มวางติดกันกดพลาดง่ายเกินไป
  */
-export function DecideForm({ id, shopName, amount, ownerEmail, decided, line }: {
-  id: string; shopName: string; amount: string; ownerEmail: string; line: LineState;
+export function DecideForm({ id, shopName, amount, trialDays, ownerEmail, decided, line }: {
+  /** amount null + trialDays = ใบทดลองใช้ (047) — ไม่มีการโอนให้ตรวจ */
+  id: string; shopName: string; amount: string | null; trialDays?: number | null; ownerEmail: string; line: LineState;
   /** null = ยังรอตรวจ */
   decided: { approved: boolean; by: string; at: string; reason: string | null; tenantId: string | null } | null;
 }) {
@@ -153,10 +154,13 @@ export function DecideForm({ id, shopName, amount, ownerEmail, decided, line }: 
         <div>
           <label style={{ display: 'flex', gap: 8, alignItems: 'flex-start', marginBottom: 12 }}>
             <input type="checkbox" name="checked" style={{ marginTop: 4 }} />
-            <span>ตรวจแล้วว่ายอด <b>{amount} บาท</b> เข้าบัญชีธนาคารจริง (ดูในแอปธนาคาร ไม่ใช่ดูจากสลิป)</span>
+            {amount === null
+              ? <span>ตรวจข้อมูลผู้สมัครแล้ว (ชื่อร้าน ผู้ติดต่อ เบอร์โทร) ยืนยันเปิดให้<b>ทดลองใช้ฟรี {trialDays} วัน</b></span>
+              : <span>ตรวจแล้วว่ายอด <b>{amount} บาท</b> เข้าบัญชีธนาคารจริง (ดูในแอปธนาคาร ไม่ใช่ดูจากสลิป)</span>}
           </label>
           <div className="note" style={{ marginBottom: 12 }}>
-            กดแล้วจะ <b>เปิดอู่ {shopName}</b> · ตั้งค่าร้านตามใบสมัคร · บันทึกลิขสิทธิ์ 1 ปี ·
+            กดแล้วจะ <b>เปิดอู่ {shopName}</b> · ตั้งค่าร้านตามใบสมัคร ·{' '}
+            {amount === null ? <>ทดลองใช้ {trialDays} วันนับจากวันนี้ (ไม่บันทึกลิขสิทธิ์) ·</> : <>บันทึกลิขสิทธิ์ 1 ปี ·</>}
             ออกลิงก์ตั้งรหัสผ่านให้ {ownerEmail}
             {line.linked && line.configured ? <> · <b>ส่งลิงก์ให้ผู้สมัครทาง LINE ทันที</b></> : null}
             {' '}— ทั้งหมดย้อนกลับไม่ได้

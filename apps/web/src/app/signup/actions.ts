@@ -52,10 +52,12 @@ export async function submitSignupAction(fd: FormData): Promise<SignupResult> {
   }
 
   const check = checkSignup((k) => String(fd.get(k) ?? ''));
-  const slip = await attached(fd, 'slip');
-  const cert = await attached(fd, 'wht_cert');
+  /* ทดลองใช้ (047) — ไม่มีสลิปและ 50 ทวิ ไฟล์ที่ติดมา (สลับโหมดหลังแนบ) ไม่อ่าน ไม่เก็บ */
+  const trial = String(fd.get('mode') ?? '') === 'trial';
+  const slip = trial ? null : await attached(fd, 'slip');
+  const cert = trial ? null : await attached(fd, 'wht_cert');
   const errors: Record<string, string> = check.ok ? {} : { ...check.errors };
-  if (slip === null) errors.slip = 'กรุณาแนบรูปสลิปการโอนเงิน';
+  if (!trial && slip === null) errors.slip = 'กรุณาแนบรูปสลิปการโอนเงิน';
   else if (typeof slip === 'string') errors.slip = slip;
   if (typeof cert === 'string') errors.wht_cert = cert;
   if (!check.ok || Object.keys(errors).length) {
@@ -63,7 +65,7 @@ export async function submitSignupAction(fd: FormData): Promise<SignupResult> {
   }
 
   try {
-    const sent = await submitSignup(check.value, slip as Attached, (cert as Attached | null), ip);
+    const sent = await submitSignup(check.value, slip as Attached | null, (cert as Attached | null), ip);
     /* แจ้งทีมทาง LINE หลังตอบลูกค้าแล้ว (045) — LINE ช้าหรือล่มต้องไม่ทำให้การสมัครช้าหรือล้ม */
     after(() => notifyTeamOfSignup(sent.id));
     return { ok: true, code: sent.code };

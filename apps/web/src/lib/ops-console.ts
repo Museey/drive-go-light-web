@@ -366,15 +366,28 @@ export interface RequestRow {
   ctype: 'juristic' | 'person' | null;
   vatRegistered: boolean | null;
   ownerEmail: string;
-  amountDue: number;
-  amountPaid: number;
-  paidAt: string;
+  /** สมัครทดลองใช้ (047) — ไม่มียอดและสลิป (amount_paid เป็น null) */
+  trial: boolean;
+  amountDue: number | null;
+  amountPaid: number | null;
+  paidAt: string | null;
   decidedAt: string | null;
   decidedBy: string | null;
   tenantId: string | null;
 }
 
 const num = (v: unknown) => Number(v ?? 0);
+
+/** การจ่ายเงินของใบสมัคร — ใบทดลองใช้ (047) ไม่มียอดที่โอน · ฟังก์ชันอ่านของ 038 คืนคอลัมน์นี้อยู่แล้ว */
+const payOf = (r: Record<string, unknown>) => {
+  const trial = r.amount_paid === null || r.amount_paid === undefined;
+  return {
+    trial,
+    amountDue: trial ? null : num(r.amount_due),
+    amountPaid: trial ? null : num(r.amount_paid),
+    paidAt: trial ? null : ts(r.paid_at as string),
+  };
+};
 
 export async function listRequests(s: OperatorSession, status: RequestStatus | null): Promise<RequestRow[]> {
   return withoutTenant(async (c) => {
@@ -383,7 +396,7 @@ export async function listRequests(s: OperatorSession, status: RequestStatus | n
       id: r.id, at: ts(r.at)!, kind: r.kind, status: r.status,
       shopName: r.shop_name ?? '', shopProvince: r.shop_province ?? '',
       ctype: r.ctype, vatRegistered: r.vat_registered, ownerEmail: String(r.owner_email ?? ''),
-      amountDue: num(r.amount_due), amountPaid: num(r.amount_paid), paidAt: ts(r.paid_at)!,
+      ...payOf(r),
       decidedAt: ts(r.decided_at), decidedBy: r.decided_by, tenantId: r.tenant_id,
     }));
   });
@@ -416,7 +429,7 @@ export async function getRequest(s: OperatorSession, id: string): Promise<Reques
       id: r.id, at: ts(r.at)!, kind: r.kind, status: r.status,
       shopName: r.shop_name ?? '', shopProvince: r.shop_province ?? '',
       ctype: r.ctype, vatRegistered: r.vat_registered, ownerEmail: String(r.owner_email ?? ''),
-      amountDue: num(r.amount_due), amountPaid: num(r.amount_paid), paidAt: ts(r.paid_at)!,
+      ...payOf(r),
       decidedAt: ts(r.decided_at), decidedBy: r.decided_by, tenantId: r.tenant_id,
       billName: r.bill_name ?? '', taxId: r.tax_id, branchNo: r.branch_no,
       billAddrText: r.bill_addr_text ?? '', billEmail: String(r.bill_email ?? ''), wht: r.wht,

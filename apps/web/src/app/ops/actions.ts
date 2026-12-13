@@ -7,6 +7,7 @@ import {
 import { lineSendOpsCodeUrl } from '@/lib/line-team-core';
 import { sendToApplicant, startOperatorLineLink, unlinkOperatorLine } from '@/lib/ops-line';
 import { lineApprovedText, lineRejectedText } from '@/lib/signup-core';
+import { trialDaysOf } from '@/lib/license-window';
 import {
   addOperator, approveRenewalRequest, decideRequest, getRequestLine, issueOwnerReset,
   markRequestNotified, openShop, recordRenewal, type RequestLine,
@@ -235,13 +236,15 @@ export async function decideRequestAction(_prev: RequestResult, fd: FormData): P
   }
 
   if (fd.get('checked') !== 'on') {
-    return { error: 'ติ๊กยืนยันว่าตรวจยอดเข้าบัญชีธนาคารแล้วก่อน — สลิปอย่างเดียวปลอมได้', field: 'checked' };
+    return { error: 'ติ๊กยืนยันก่อน — ใบที่จ่ายเงิน: ตรวจยอดเข้าบัญชีธนาคารแล้ว (สลิปอย่างเดียวปลอมได้) · ใบทดลองใช้: ตรวจข้อมูลผู้สมัครแล้ว', field: 'checked' };
   }
   const t = newSetupToken();
   let ownerEmail: string | undefined;
+  let trialDays: number | null = null;
   try {
     const r = await decideRequest(s, id, { approve: true, tokenHash: t.hash, expiresAt: t.expiresAt });
     ownerEmail = r?.ownerEmail;
+    trialDays = trialDaysOf(r?.expiresOn);
   } catch (err) {
     return { error: err instanceof Error ? err.message : 'อนุมัติไม่สำเร็จ' };
   }
@@ -249,7 +252,7 @@ export async function decideRequestAction(_prev: RequestResult, fd: FormData): P
   const link = shopSetupUrl(appUrl(), t.token);
   const line = await getRequestLine(s, id).catch(() => null);
   const message = lineApprovedText({
-    shop: line?.shopName ?? '', email: ownerEmail ?? line?.ownerEmail ?? '', link, code: line?.code ?? null,
+    shop: line?.shopName ?? '', email: ownerEmail ?? line?.ownerEmail ?? '', link, code: line?.code ?? null, trialDays,
   });
   const sent = await notifyApplicant(s, id, line, message);
   revalidatePath('/ops/requests');

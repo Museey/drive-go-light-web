@@ -112,10 +112,12 @@ export interface SignupNotice {
   shopProvince: string;
   ctype: string;
   vatRegistered: boolean;
-  amountDue: number;
-  amountPaid: number;
-  /** ISO timestamp */
-  paidAt: string;
+  /** ใบทดลองใช้ (047) — ไม่มียอดและเวลาโอน · ค่าเป็นจำนวนวันทดลองใช้ */
+  trialDays?: number | null;
+  amountDue: number | null;
+  amountPaid: number | null;
+  /** ISO timestamp · null = ทดลองใช้ */
+  paidAt: string | null;
 }
 
 /** หน้าใบสมัครในคอนโซล — ต้องล็อกอิน · รูปสลิปและรายละเอียดเต็มอยู่ที่นี่ที่เดียว */
@@ -128,15 +130,17 @@ export const requestUrl = (base: string, id: string): string =>
  */
 export function teamNoticeMessages(n: SignupNotice, id: string, token: string, base: string): LineMessage[] {
   const who = n.ctype === 'juristic' ? 'นิติบุคคล' : 'บุคคลธรรมดา';
-  const match = Math.abs(n.amountPaid - n.amountDue) < 0.005
-    ? 'ยอดตรงกับที่ต้องโอน'
-    : `ยอดไม่ตรง — ควรได้ ${baht(n.amountDue)} บาท`;
-  const head = `ใบสมัครใหม่${n.code ? ` ${n.code}` : ''}`;
+  const trial = n.amountPaid === null;
+  const match = trial ? 'ไม่มีการโอนเงิน — ตรวจข้อมูลผู้สมัครแล้วอนุมัติได้'
+    : Math.abs(n.amountPaid! - n.amountDue!) < 0.005
+      ? 'ยอดตรงกับที่ต้องโอน'
+      : `ยอดไม่ตรง — ควรได้ ${baht(n.amountDue!)} บาท`;
+  const head = `${trial ? `ใบสมัครทดลองใช้ ${n.trialDays ?? ''} วัน`.replace('  ', ' ') : 'ใบสมัครใหม่'}${n.code ? ` ${n.code}` : ''}`;
   const summary = [
     head,
     `${n.shopName} · ${n.shopProvince}`,
     `${who} · ${n.vatRegistered ? 'จด VAT' : 'ไม่จด VAT'}`,
-    `โอน ${baht(n.amountPaid)} บาท · ${thDateTime(n.paidAt)}`,
+    trial ? 'ทดลองใช้ฟรี ไม่โอนเงิน' : `โอน ${baht(n.amountPaid!)} บาท · ${thDateTime(n.paidAt!)}`,
     match,
   ].join('\n');
   return [
@@ -146,11 +150,13 @@ export function teamNoticeMessages(n: SignupNotice, id: string, token: string, b
       altText: cut(`${head} · ${n.shopName} — เปิด LINE บนมือถือเพื่ออนุมัติ`, LINE_LIMIT.alt),
       template: {
         type: 'buttons',
-        text: cut(`${n.shopName} · โอน ${baht(n.amountPaid)} บาท\nตรวจยอดในบัญชีธนาคารก่อนอนุมัติ`, LINE_LIMIT.buttons),
+        text: cut(trial
+          ? `${n.shopName} · ทดลองใช้ ${n.trialDays ?? ''} วัน\nตรวจข้อมูลผู้สมัครก่อนอนุมัติ`
+          : `${n.shopName} · โอน ${baht(n.amountPaid!)} บาท\nตรวจยอดในบัญชีธนาคารก่อนอนุมัติ`, LINE_LIMIT.buttons),
         actions: [
           post('อนุมัติ…', postbackData.approve(token)),
           post('ปฏิเสธ…', postbackData.reject(token)),
-          { type: 'uri', label: 'ดูสลิปใน /ops', uri: requestUrl(base, id) },
+          { type: 'uri', label: trial ? 'ดูใบสมัครใน /ops' : 'ดูสลิปใน /ops', uri: requestUrl(base, id) },
         ],
       },
     },
@@ -171,8 +177,11 @@ const yesNo = (question: string, yes: string, token: string): LineMessage => ({
  * ถามยืนยันก่อนเปิดอู่ — ถามว่า "ตรวจยอดเข้าบัญชีแล้ว?" ไม่ใช่ "สลิปถูกต้อง?"
  * สลิปแก้ด้วยแอปแต่งรูปได้ สิ่งเดียวที่เชื่อได้คือยอดในบัญชีธนาคาร
  */
-export const confirmApproveMessage = (shop: string, amountPaid: number, token: string): LineMessage =>
-  yesNo(`ตรวจยอด ${baht(amountPaid)} บาท เข้าบัญชีธนาคารแล้ว และยืนยันเปิดอู่ "${cut(shop, 80)}"?\n`
+export const confirmApproveMessage = (shop: string, amountPaid: number | null, token: string, trialDays?: number | null): LineMessage =>
+  yesNo((amountPaid === null
+    /* ใบทดลองใช้ (047) — ไม่มียอดให้ตรวจ */
+    ? `ยืนยันเปิดอู่ "${cut(shop, 80)}" ให้ทดลองใช้ฟรี ${trialDays ?? ''} วัน?\n`
+    : `ตรวจยอด ${baht(amountPaid)} บาท เข้าบัญชีธนาคารแล้ว และยืนยันเปิดอู่ "${cut(shop, 80)}"?\n`)
     + 'ยืนยันแล้วอู่ถูกเปิดทันที ย้อนไม่ได้', 'ยืนยันเปิดอู่', token);
 
 /** รายการเหตุผลที่ปฏิเสธ — ปุ่มละเหตุผล · เหตุผลอื่นต้องพิมพ์เอง ซึ่งทำที่คอนโซล */

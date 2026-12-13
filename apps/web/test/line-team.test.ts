@@ -237,3 +237,26 @@ describe('ด่านของโค้ดฝั่งแอป', () => {
     }
   });
 });
+
+describe('ใบทดลองใช้ 60 วัน (047) — ไม่มียอดให้ตรวจ', () => {
+  const TRIAL: SignupNotice = { ...NOTICE, trialDays: 60, amountDue: null, amountPaid: null, paidAt: null };
+
+  it('แจ้งทีม: บอกว่าเป็นใบทดลองใช้ ไม่มีการโอน · ปุ่มพาไปดูใบสมัคร ไม่ใช่สลิป', () => {
+    const [summary, buttons] = teamNoticeMessages(TRIAL, ID, TOKEN, BASE);
+    const t = (summary as { text: string }).text;
+    expect(t).toContain('ใบสมัครทดลองใช้ 60 วัน');
+    expect(t).toContain('ไม่มีการโอนเงิน');
+    expect(t).not.toContain('บาท');
+    const tpl = (buttons as { template: { text: string; actions: LineAction[] } }).template;
+    expect(tpl.text).toContain('ทดลองใช้ 60 วัน');
+    expect(tpl.text.length).toBeLessThanOrEqual(LINE_LIMIT.buttons);
+    expect(tpl.actions.map((a) => a.label)).toContain('ดูใบสมัครใน /ops');
+  });
+
+  it('ถามยืนยัน: เปิดอู่ให้ทดลองใช้ ไม่ถามเรื่องยอดเข้าบัญชี · ไม่เกินเพดานของ LINE', () => {
+    const m = confirmApproveMessage('อู่'.repeat(80), null, TOKEN, 60) as { template: { text: string } };
+    expect(m.template.text).toContain('ทดลองใช้ฟรี 60 วัน');
+    expect(m.template.text).not.toContain('ตรวจยอด');
+    expect(m.template.text.length).toBeLessThanOrEqual(LINE_LIMIT.confirm);
+  });
+});

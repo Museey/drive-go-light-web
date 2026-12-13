@@ -3,6 +3,7 @@ import Link from 'next/link';
 import { quote } from '@/lib/billing';
 import { PROVINCES } from '@/lib/provinces';
 import { PRICE, VENDOR } from '@/lib/vendor';
+import { TRIAL_DAYS } from '@/lib/license-window';
 import { SignupForm } from './signup-form';
 
 export const dynamic = 'force-dynamic';
@@ -19,7 +20,9 @@ export const metadata: Metadata = {
  * ตอนนี้ส่งเข้าระบบตรง พร้อมสลิปการโอน แล้วทีมอนุมัติจากคอนโซล (/ops/requests)
  * ดู PLAN-signup-line-2569-11-25.md
  */
-export default function SignupPage() {
+export default async function SignupPage({ searchParams }: { searchParams: Promise<{ mode?: string }> }) {
+  /* ?mode=trial — ลิงก์ "ทดลองใช้ฟรี" จากหน้าแรกเลือกทดลองใช้ไว้ให้ (047) */
+  const { mode } = await searchParams;
   return (
     <div className="su">
       <header className="su-head">
@@ -38,6 +41,8 @@ export default function SignupPage() {
           provinces={PROVINCES}
           price={{ perYear: PRICE.perYear, vatRate: PRICE.vatRate, whtRate: PRICE.whtRate }}
           quotes={{ plain: quote(), wht: quote({ wht: true }) }}
+          trialDays={TRIAL_DAYS}
+          initialMode={mode === 'trial' ? 'trial' : 'paid'}
           vendor={{
             name: VENDOR.name, bank: VENDOR.bank, accountName: VENDOR.bankAccountName,
             accountNo: VENDOR.bankAccountNo, lineId: VENDOR.lineId, line: VENDOR.line,

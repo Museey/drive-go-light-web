@@ -87,10 +87,13 @@ export interface SignupValue {
   contactPos: string;
   contactTel: string;
   ownerEmail: string;
-  amountDue: number;
-  amountPaid: number;
-  /** ISO พร้อมเขตเวลาไทย */
-  paidAt: string;
+  /** สมัครทดลองใช้ (047) — ไม่โอนเงิน ไม่มียอดและสลิป · อนุมัติแล้วใช้ฟรี TRIAL_DAYS วัน */
+  trial: boolean;
+  /** null = ทดลองใช้ */
+  amountDue: number | null;
+  amountPaid: number | null;
+  /** ISO พร้อมเขตเวลาไทย · null = ทดลองใช้ */
+  paidAt: string | null;
 }
 
 export type SignupCheck =
@@ -191,12 +194,16 @@ export function checkSignup(get: (name: string) => string, now = Date.now()): Si
   if (!/^0\d{9}$/.test(contactTel)) bad('c_tel', 'เบอร์มือถือต้องเป็นตัวเลข 10 หลัก ขึ้นต้นด้วย 0');
   if (!EMAIL.test(ownerEmail)) bad('c_email', 'รูปแบบอีเมลไม่ถูกต้อง');
 
+  /* ทดลองใช้ (047 · ผู้ใช้ขอ 13 ธ.ค. 2569) — กรอกข้อมูลครบเหมือนเดิม ยกเว้นส่วนการโอนเงิน */
+  const trial = get('mode') === 'trial';
+
   const paidRaw = get('paid_amount').replace(/[,\s]/g, '');
   const amountPaid = /^\d+(\.\d{1,2})?$/.test(paidRaw) ? Number(paidRaw) : NaN;
-  if (!(amountPaid > 0) || amountPaid > 1_000_000) bad('paid_amount', 'กรุณากรอกยอดที่โอนเป็นตัวเลข เช่น 3852.00');
+  if (!trial && (!(amountPaid > 0) || amountPaid > 1_000_000)) bad('paid_amount', 'กรุณากรอกยอดที่โอนเป็นตัวเลข เช่น 3852.00');
 
-  const paidAt = paidAtIso(get('paid_date').trim(), get('paid_time'));
-  if (!paidAt) bad('paid_at', 'กรุณาระบุวันที่และเวลาที่โอนตามสลิป เช่น 10:12');
+  const paidAt = trial ? null : paidAtIso(get('paid_date').trim(), get('paid_time'));
+  if (trial) { /* ไม่มีการโอน */ }
+  else if (!paidAt) bad('paid_at', 'กรุณาระบุวันที่และเวลาที่โอนตามสลิป เช่น 10:12');
   else {
     const at = Date.parse(paidAt);
     /* นาฬิกาเครื่องลูกค้าคลาดได้ — ให้อนาคตได้ 10 นาที · ย้อนหลังเกิน 30 วันไม่ใช่สลิปของรอบนี้ */
@@ -227,9 +234,10 @@ export function checkSignup(get: (name: string) => string, now = Date.now()): Si
       contactPos: v('c_pos', 60),
       contactTel,
       ownerEmail,
-      amountDue: quote({ wht: wht === true }).total,
-      amountPaid,
-      paidAt: paidAt!,
+      trial,
+      amountDue: trial ? null : quote({ wht: wht === true }).total,
+      amountPaid: trial ? null : amountPaid,
+      paidAt: trial ? null : paidAt,
     },
   };
 }
@@ -282,8 +290,9 @@ export function lineUnknownCodeText(code: string): string {
 }
 
 /** ข้อความแจ้งผลอนุมัติ พร้อมลิงก์ตั้งรหัสผ่าน — ชุดเดียวกับที่คอนโซลให้ทีมคัดลอกเมื่อส่งเองไม่ได้ */
-export function lineApprovedText(a: { shop: string; email: string; link: string; code: string | null }): string {
+export function lineApprovedText(a: { shop: string; email: string; link: string; code: string | null; trialDays?: number | null }): string {
   return `อนุมัติใบสมัคร DriveGoLight! ของ "${a.shop}" แล้ว${a.code ? ` (รหัส ${a.code})` : ''}\n\n`
+    + (a.trialDays ? `ทดลองใช้ฟรี ${a.trialDays} วันนับจากวันนี้ — ใช้ต่อหลังจากนั้นแจ้งชำระได้ที่เมนู 08 ลิขสิทธิ์การใช้งาน\n\n` : '')
     + `ตั้งรหัสผ่านเพื่อเริ่มใช้งานที่ลิงก์นี้ (ใช้ได้ครั้งเดียว หมดอายุใน 7 วัน)\n${a.link}\n\n`
     + `อีเมลเข้าสู่ระบบ: ${a.email}`;
 }

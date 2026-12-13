@@ -86,6 +86,8 @@ export const FRESH_FILES = new Set([
   '045_line_approve.sql',
   /* 046 ด้วยเหตุผลเดียวกับ 045 — ตารางของน้องไลท์ในสคีมา ops ไม่มีคู่ใน 001/002 · grant_app ทับของ 045 · ต้องอยู่ท้ายสุด */
   '046_help_bot.sql',
+  /* 047 ด้วยเหตุผลเดียวกับ 044 — คอลัมน์ trial ของ ops.payment_requests ไม่มีคู่ใน 001/002 · ทับ submit_signup/decide_request_core ของ 044/045 */
+  '047_trial_signup.sql',
 ]);
 
 /**

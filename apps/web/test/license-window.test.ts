@@ -6,7 +6,7 @@
  */
 import { describe, expect, it } from 'vitest';
 import {
-  addDays, computeLicense, daysBetween, renewalWindow, TRIAL_DAYS,
+  addDays, computeLicense, daysBetween, renewalWindow, TRIAL_DAYS, trialDaysOf,
 } from '../src/lib/license-window';
 
 const trial = (today: string, created = '2026-08-01') =>
@@ -16,25 +16,36 @@ const paid = (today: string, until: string) =>
   computeLicense({ today, tenantCreated: '2020-01-01', latestExpiry: until, plan: 'light-yearly' });
 
 describe('ช่วงทดลองใช้', () => {
-  it('เปิดอู่วันแรกได้ทดลอง 15 วัน', () => {
+  /* ทดลองใช้ 60 วัน (ผู้ใช้เลือก 13 ธ.ค. 2569 พร้อมทางสมัครทดลองใช้ · 047) — เดิม 15 วัน */
+  it('เปิดอู่วันแรกได้ทดลอง 60 วัน', () => {
+    expect(TRIAL_DAYS).toBe(60);
     const s = trial('2026-08-01');
     expect(s.mode).toBe('trial');
-    expect(s.until).toBe('2026-08-16');
+    expect(s.until).toBe('2026-09-30');
     expect(s.daysLeft).toBe(TRIAL_DAYS);
     expect(s.everPaid).toBe(false);
   });
 
   it('วันสุดท้ายยังใช้งานได้เต็มวัน ไม่ตัดตอนเข้าวันนั้น', () => {
-    const s = trial('2026-08-16');
+    const s = trial('2026-09-30');
     expect(s.mode).toBe('trial');
     expect(s.daysLeft).toBe(0);
   });
 
   it('เลยวันหมดอายุหนึ่งวันคือหมด', () => {
-    const s = trial('2026-08-17');
+    const s = trial('2026-10-01');
     expect(s.mode).toBe('expired');
     expect(s.daysLeft).toBe(-1);
     expect(s.everPaid).toBe(false);   // ยังไม่เคยจ่าย ข้อความต้องเป็น "หมดทดลอง"
+  });
+});
+
+describe('อนุมัติใบสมัครแล้วเป็นทดลองใช้ไหม (trialDaysOf · 047)', () => {
+  it('วันหมดอายุ วันนี้ + 60 = ทดลองใช้ · 1 ปีขึ้นไป = ใบที่จ่ายเงิน · ไม่มีค่า = ไม่รู้', () => {
+    expect(trialDaysOf('2026-12-31', '2026-11-01')).toBe(60);
+    expect(trialDaysOf('2027-11-01', '2026-11-01')).toBeNull();
+    expect(trialDaysOf(null, '2026-11-01')).toBeNull();
+    expect(trialDaysOf(new Date('2026-12-31T00:00:00Z'), '2026-11-01')).toBe(60);
   });
 });
 

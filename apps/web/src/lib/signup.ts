@@ -14,8 +14,10 @@ export interface Attached {
  * ยอดที่ต้องโอน (amountDue) มาจาก checkSignup() ฝั่งเซิร์ฟเวอร์ ไม่ใช่จากหน้าเว็บ
  */
 export async function submitSignup(
-  v: SignupValue, slip: Attached, whtCert: Attached | null, ip: string | null,
+  v: SignupValue, slip: Attached | null, whtCert: Attached | null, ip: string | null,
 ): Promise<{ id: string; code: string }> {
+  /* ทดลองใช้ (047) ไม่มีสลิป · ใบที่จ่ายเงินต้องมีเสมอ (ฐานข้อมูลตรวจซ้ำ) */
+  if (!v.trial && !slip) throw new Error('ต้องแนบสลิปการโอนเงิน');
   const payload = {
     ctype: v.ctype,
     vat_registered: v.vatRegistered,
@@ -32,7 +34,8 @@ export async function submitSignup(
     contact_pos: v.contactPos,
     contact_tel: v.contactTel,
     owner_email: v.ownerEmail,
-    amount_paid: v.amountPaid.toFixed(2),
+    trial: v.trial,
+    amount_paid: v.amountPaid === null ? null : v.amountPaid.toFixed(2),
     paid_at: v.paidAt,
   };
   /* รหัสใบสมัครสุ่มที่นี่ (044) — ชนกับใบอื่น (ดัชนี unique) ก็สุ่มใหม่ โอกาสชนหนึ่งในล้านล้าน
@@ -43,8 +46,9 @@ export async function submitSignup(
       const id = await withoutTenant(async (c) => {
         const { rows } = await c.query(
           `select ops.submit_signup($1, $2, $3, $4, $5, $6, $7) as id`,
-          [JSON.stringify({ ...payload, code }), v.amountDue.toFixed(2), slip.mime, slip.bytes,
-           whtCert?.mime ?? null, whtCert?.bytes ?? null, ip],
+          [JSON.stringify({ ...payload, code }), v.amountDue === null ? null : v.amountDue.toFixed(2),
+           v.trial ? null : slip!.mime, v.trial ? null : slip!.bytes,
+           v.trial ? null : whtCert?.mime ?? null, v.trial ? null : whtCert?.bytes ?? null, ip],
         );
         return rows[0].id as string;
       });

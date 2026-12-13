@@ -54,6 +54,7 @@ describe.skipIf(!DB_URL)('ใบสมัครที่แนบสลิป', 
       'db/013_ops_grants.sql', 'db/031_ops_owner_scope.sql', 'db/035_error_dedup.sql',
       'db/037_usage_activity.sql', 'db/038_payment_requests.sql',
       'db/043_signup_only_requests.sql', 'db/044_signup_line.sql', 'db/045_line_approve.sql',
+      'db/047_trial_signup.sql',
     ]);
     await grantAppRole(admin);
 
@@ -179,6 +180,55 @@ describe.skipIf(!DB_URL)('ใบสมัครที่แนบสลิป', 
 
     const audit = await admin.query(`select action from ops.audit where action <> 'signin'`);
     expect(audit.rows.map((r) => r.action).sort()).toEqual(['approve_request', 'open_shop']);
+  });
+
+  /* ---- ทดลองใช้ 60 วัน ไม่โอนเงิน (047 · ผู้ใช้ขอ 13 ธ.ค. 2569) ---- */
+  const submitTrial = (over: Record<string, unknown> = {}) =>
+    app.query(
+      `select ops.submit_signup($1, null, null, null, null, null, '203.0.113.9') as id`,
+      [JSON.stringify(SIGNUP({ trial: true, amount_paid: null, paid_at: null, ...over }))],
+    ).then((r) => r.rows[0].id as string);
+
+  it('ทดลองใช้: ส่งได้โดยไม่มีสลิปและยอด · ใบที่จ่ายเงินยังต้องมีสลิป', async () => {
+    const id = await submitTrial();
+    const r = await admin.query(
+      `select trial, amount_due, amount_paid, paid_at, slip_mime, slip_bytes from ops.payment_requests where id = $1`, [id]);
+    expect(r.rows[0]).toMatchObject({ trial: true, amount_due: null, amount_paid: null, paid_at: null, slip_mime: null, slip_bytes: null });
+    /* รายการในคอนโซลเห็นใบนี้ — แอปรู้ว่าเป็นทดลองใช้จาก amount_paid เป็น null */
+    const list = await app.query('select * from ops.list_requests($1, null)', [session]);
+    expect(list.rows.find((x) => x.id === id)?.amount_paid).toBeNull();
+
+    await expect(app.query(
+      `select ops.submit_signup($1, $2, null, null, null, null, null)`,
+      [JSON.stringify(SIGNUP({ owner_email: 'noslip@example.com' })), 3744],
+    )).rejects.toThrow(/ต้องแนบสลิป/);
+    /* ส่งสลิปมากับใบทดลองใช้ — ไม่เก็บ */
+    const id2 = (await app.query(
+      `select ops.submit_signup($1, 3744, 'image/jpeg', $2, null, null, null) as id`,
+      [JSON.stringify(SIGNUP({ trial: true, owner_email: 'trial2@example.com' })), SLIP])).rows[0].id;
+    const r2 = await admin.query(`select amount_due, slip_bytes from ops.payment_requests where id = $1`, [id2]);
+    expect(r2.rows[0]).toMatchObject({ amount_due: null, slip_bytes: null });
+  });
+
+  it('ทดลองใช้: อนุมัติแล้วเปิดอู่โดยไม่บันทึกลิขสิทธิ์ (อยู่ในช่วงทดลองใช้) · วันหมดอายุที่คืนคือ วันนี้ + 60', async () => {
+    const id = await submitTrial();
+    const { rows } = await decide(id, true);
+    const tenantId = rows[0].tenant_id as string;
+    const sub = await admin.query(`select 1 from subscriptions where tenant_id = $1`, [tenantId]);
+    expect(sub.rows).toHaveLength(0);
+    const d = await admin.query(`select ($1::date - current_date) as days`, [rows[0].expires_on]);
+    expect(d.rows[0].days).toBe(60);
+    const audit = await admin.query(
+      `select detail from ops.audit where action = 'approve_request'`);
+    expect(audit.rows[0].detail).toMatchObject({ trial: true });
+  });
+
+  it('ทดลองใช้ได้ครั้งเดียวต่ออีเมล — อู่ทดลองถูกลบแล้วสมัครทดลองซ้ำไม่ได้ แต่สมัครแบบจ่ายเงินได้', async () => {
+    const id = await submitTrial();
+    const { rows } = await decide(id, true);
+    await admin.query(`delete from users where tenant_id = $1`, [rows[0].tenant_id]);
+    await expect(submitTrial()).rejects.toThrow(/เคยทดลองใช้แล้ว/);
+    await expect(submit()).resolves.toMatch(/^[0-9a-f-]{36}$/);
   });
 
   it('อนุมัติซ้ำไม่ได้ — กดสองครั้งต้องได้อู่เดียว', async () => {
