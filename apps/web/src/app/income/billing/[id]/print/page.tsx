@@ -27,7 +27,9 @@ export default async function BillnotePrintPage({ params }: { params: Promise<{ 
 
   const { note, docs } = data;
   /* แบ่งหน้า A4 ตามความสูงจริง (lib/billnote-pages.ts) · ช่องเซ็นทุกหน้า ยอดรวมหน้าสุดท้าย
-     เดิมตายตัว 14/28 ใบซึ่งล้นกระดาษ — ดูหมายเหตุในไฟล์นั้น */
+     เดิมตายตัว 14/28 ใบซึ่งล้นกระดาษ — ดูหมายเหตุในไฟล์นั้น
+     ตารางมีแค่แถวที่มีข้อมูล ไม่มีบรรทัดว่าง (14 ธ.ค. 2569 · ผู้ใช้เลือกแบบ B เหมือนเอกสารขาย/ซื้อ):
+     หน้าที่มีต่อ ช่องเซ็นอยู่ท้ายกระดาษ · หน้าสุดท้าย ยอดรวม + ช่องเซ็นต่อใต้ตาราง (.pgap ใน globals.css) */
   const caps = billCaps({ addr: note.partyAddrText ?? '', note: note.note ?? '' });
   const pages = splitBill(docs, caps);
   let runningIndex = 0;
@@ -62,7 +64,7 @@ export default async function BillnotePrintPage({ params }: { params: Promise<{ 
         {/* ต้นฉบับทั้งชุดก่อน แล้วสำเนาทั้งชุด (ผู้ใช้กำหนด 19 ก.ย. 2569) */}
         {COPY_LABELS.flatMap((copy) => { runningIndex = 0; return pages.map((chunk, pi) => {
         const start = runningIndex; runningIndex += chunk.length; return (
-        <div className="paper" key={`${copy}-${pi}`}>
+        <div className="paper bn2" key={`${copy}-${pi}`}>
           <div className="doc-head">
             <div className="co">
               <b>{shop.name}</b>
@@ -126,13 +128,6 @@ export default async function BillnotePrintPage({ params }: { params: Promise<{ 
                   <td style={{ textAlign: 'right' }}>{baht(d.outstanding)}</td>
                 </tr>
               ))}
-              {/* บรรทัดว่างหน้าสุดท้าย: ใบหน้าเดียวอย่างน้อย 8 บรรทัดเหมือนเดิม · ใบหลายหน้าเติมจนเต็มที่ว่างของหน้า
-                  (เดิมเติมจนครบ 28 บรรทัดทุกกรณี หน้าสุดท้ายจึงล้นกระดาษ) */}
-              {Array.from({ length: pi === pages.length - 1 ? Math.max(0, (pi === 0 ? Math.min(8, caps.last) : caps.last) - chunk.length) : 0 }).map((_, i) => (
-                <tr key={`b-${i}`}>
-                  <td className="blank">&nbsp;</td><td /><td /><td /><td /><td />
-                </tr>
-              ))}
             </tbody>
             {pi === pages.length - 1 ? (
             <tfoot>
@@ -173,11 +168,13 @@ export default async function BillnotePrintPage({ params }: { params: Promise<{ 
 
           {signs}
 
+          <div className="pgap" aria-hidden="true" />
           <div className="brandfoot">
             <span>จัดทำด้วยโปรแกรม DriveGoLight!</span>
             <span>www.drivebizbegin.com</span>
           </div>
           </>) : (<>
+            <div className="pgap" aria-hidden="true" />
             {signs}
             <div style={{ fontSize: '0.875rem', marginTop: 10, color: '#555', textAlign: 'right' }}>ต่อหน้าถัดไป → (หน้า {pi + 1}/{pages.length})</div>
           </>)}

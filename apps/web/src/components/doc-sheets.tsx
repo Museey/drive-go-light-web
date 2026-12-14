@@ -18,7 +18,7 @@ import { COPY_LABELS, PRINT_TITLE } from '@/lib/doc-print';
  * ยอดสุทธิ และจำนวนเงินตัวอักษรเหมือนหน้าพิมพ์เดิม · ดู docs/ui-layout-spec.md §13
  * ยกเว้นใบเสร็จ: ต่อท้ายยอดรวมด้วย หัก ณ ที่จ่าย (ถ้ามี) · ชำระแล้ว · คงค้างชำระ (ผู้ใช้ขอเพิ่ม 17 ก.ย. 2569)
  *
- * แบ่งหน้า A4 ด้วย lib/doc-pages.ts — ช่องลายเซ็นทุกหน้า ยอดรวมอยู่หน้าสุดท้าย · ทุกแผ่นสูงเท่า A4 พอดี บรรทัดว่างเติมจนเต็ม (tr.fill)
+ * แบ่งหน้า A4 ด้วย lib/doc-pages.ts — ช่องลายเซ็นทุกหน้า ยอดรวมอยู่หน้าสุดท้าย · ทุกแผ่นสูงเท่า A4 พอดี ตารางมีแค่แถวที่มีข้อมูล ที่ว่างที่เหลือเป็น .pgap
  */
 export type Brand = { logoUrl: string; ownerName: string; signatureUrl: string; warrantyText: string };
 
@@ -123,8 +123,6 @@ export function DocSheets({ doc, shop, brand, payQr }: {
   const banks = shop.bankAccounts ?? [];
   const bank = banks.find((b) => b.no && doc.payments.some((p) => (p.ref ?? '').includes(b.no))) ?? banks[0];
   const showBank = (kind === 'RC' || kind === 'BN' || kind === 'IVT' || kind === 'IV') && !!bank;
-
-  const colCount = hasDisc ? 7 : 6;
 
   /* แบ่งหน้าตามความสูงของรายการ (lib/doc-pages.ts) — ที่ว่างต่อหน้าวัดจากหน้าพิมพ์จริง
      แล้วหักส่วนของใบนี้ที่ยาวกว่าใบที่วัด (ที่อยู่ ชื่อ อาการ) และส่วนท้าย (ยอดรวม · หมายเหตุ · แถบบัญชีหรือคิวอาร์) */
@@ -294,16 +292,15 @@ export function DocSheets({ doc, shop, brand, payQr }: {
                     <td style={{ textAlign: 'right' }}>{baht(it.lineTotal)}</td>
                   </tr>
                 ))}
-                {/* บรรทัดว่างเต็มแผ่นถึงท้ายกระดาษ — แถวนี้ยืดกินที่ที่เหลือของแผ่น A4 แล้ววาดเส้นทุกระยะหนึ่งบรรทัด
-                    (globals.css · tr.fill) จำนวนบรรทัดว่างจึงพอดีกระดาษเสมอ ไม่ว่าส่วนอื่นของใบจะสูงเท่าไร */}
-                <tr className="fill" aria-hidden="true">
-                  {Array.from({ length: colCount }).map((_, j) => <td key={j} />)}
-                </tr>
               </tbody>
             </table>
 
+            {/* ตารางสูงเท่าแถวที่มีข้อมูล ไม่มีบรรทัดว่าง (14 ธ.ค. 2569 · ผู้ใช้เลือกแบบ B จากตัวอย่าง)
+                หน้าที่มีต่อ: ที่ว่าง (.pgap) ดันช่องเซ็นลงท้ายกระดาษ เหมือนใบกำกับภาษีตัวอย่างของผู้ใช้
+                หน้าสุดท้าย: ยอดสรุป + ช่องเซ็นต่อใต้ตารางทันที ที่ว่างไปอยู่เหนือท้ายกระดาษ */}
             {pi < N - 1 ? (
               <>
+                <div className="pgap" aria-hidden="true" />
                 {signs}
                 <div className="brandfoot"><span>DriveGoLight! · {shop.name}</span><span>{doc.docNo} · ต่อหน้าถัดไป</span></div>
               </>
@@ -382,6 +379,7 @@ export function DocSheets({ doc, shop, brand, payQr }: {
                     <b>ชำระเงินโอนเข้าบัญชี:</b> ธนาคาร {bank!.bank} · เลขที่บัญชี <b className="mono">{bank!.no}</b> · ชื่อบัญชี {bank!.name}
                   </div>
                 ) : null}
+                <div className="pgap" aria-hidden="true" />
                 <div className="brandfoot"><span>DriveGoLight! · {shop.name}</span><span>{doc.docNo}</span></div>
               </>
             )}

@@ -5,7 +5,8 @@ import { makeSession } from './session';
 /**
  * เอกสาร A4 เต็มแผ่นพอดี (10 ธ.ค. 2569 · อู่แจ้งว่าหน้าหนึ่งพิมพ์ได้แค่ 8 บรรทัด)
  *
- * - ทุกแผ่นสูงเท่า A4 พอดี บรรทัดว่างเติมจนถึงท้ายกระดาษ (globals.css · tr.fill)
+ * - ทุกแผ่นสูงเท่า A4 พอดี · ตารางมีแค่แถวที่มีข้อมูล ไม่มีบรรทัดว่าง (14 ธ.ค. 2569 · ผู้ใช้เลือกแบบ B)
+ *   หน้าที่มีต่อ ช่องเซ็นอยู่ท้ายกระดาษ · หน้าสุดท้าย ยอดสรุป + ช่องเซ็นต่อใต้ตาราง
  * - แบ่งหน้าตามความสูงของรายการ (lib/doc-pages.ts) — รายการชื่อยาว/รหัสยาวไม่ทำให้แผ่นล้นเป็นหน้าเกิน
  * - ใบเสนอราคาหน้าเดียวได้มากกว่า 8 รายการ · หน้าแรกของใบหลายหน้าไม่ได้ตัดที่ 8 อีกแล้ว
  *
@@ -60,7 +61,7 @@ async function printed(page: Page, docId: string) {
   await page.emulateMedia({ media: 'print' });
   const sheets = await page.locator('.paper').evaluateAll((els) => els.map((el) => ({
     mm: Math.round(el.getBoundingClientRect().height * 25.4 / 96 * 10) / 10,
-    items: el.querySelectorAll('table.doc tbody tr:not(.fill)').length,
+    items: el.querySelectorAll('table.doc tbody tr').length,
   })));
   const pdf = await page.pdf({ format: 'A4', preferCSSPageSize: true });
   const pages = (pdf.toString('latin1').match(/\/Type\s*\/Page[^s]/g) ?? []).length;
@@ -80,14 +81,26 @@ test.describe.serial('ใบเสนอราคาเต็มแผ่น A4'
   });
   test.afterAll(async () => { if (docId) await setItems(docId, 1, false); });
 
-  test('รายการเดียว: แผ่นสูงเท่า A4 พอดี บรรทัดว่างเติมเต็มแผ่น · ต้นฉบับ + สำเนา = 2 หน้า', async ({ page }) => {
+  test('รายการเดียว: แผ่นสูงเท่า A4 พอดี ตารางมีแถวเดียว ไม่มีบรรทัดว่าง · ยอดสรุป + ช่องเซ็นต่อใต้ตาราง · 2 หน้า', async ({ page }) => {
     test.skip(!docId, 'ไม่มีใบเสนอราคาในฐานทดสอบ');
     await setItems(docId, 1, false);
     const r = await printed(page, docId);
     expect(r.sheets.map((s) => s.mm)).toEqual([296.5, 296.5]);
     expect(r.pages).toBe(2);
-    const fill = await page.locator('.paper').first().locator('tr.fill').evaluate((el) => el.getBoundingClientRect().height);
-    expect(fill, 'บรรทัดว่างกินที่ที่เหลือของแผ่น').toBeGreaterThan(100);
+    const g = await page.locator('.paper').first().evaluate((el) => {
+      const mm = (px: number) => px * 25.4 / 96;
+      const box = (q: string) => el.querySelector(q)!.getBoundingClientRect();
+      return {
+        rows: el.querySelectorAll('table.doc tbody tr').length,
+        tableToTotals: mm(box('.tail2').top - box('table.doc').bottom),
+        totalsToSign: mm(box('.sign').top - box('.tail2').bottom),
+        gap: mm(box('.pgap').height),
+      };
+    });
+    expect(g.rows, 'ตารางมีแค่แถวที่มีข้อมูล').toBe(1);
+    expect(g.tableToTotals, 'ยอดสรุปต่อใต้ตาราง').toBeLessThan(5);
+    expect(g.totalsToSign, 'ช่องเซ็นต่อใต้ยอดสรุป').toBeLessThan(10);
+    expect(g.gap, 'ที่ว่างที่เหลือไปอยู่เหนือท้ายกระดาษ').toBeGreaterThan(50);
   });
 
   test('9 รายการบรรทัดเดียวยังจบในหน้าเดียว (เดิมตัดที่ 8)', async ({ page }) => {
@@ -165,22 +178,31 @@ test.describe.serial('ใบเสนอราคาเต็มแผ่น A4'
       for (const s of r.sheets) expect(s.mm).toBe(296.5);
       const half = r.sheets.slice(0, r.sheets.length / 2);
       expect(half.reduce((a, s) => a + s.items, 0)).toBe(n);
-      /* หน้าแรกใส่จนเต็ม: บรรทัดว่างที่เหลือไม่พอให้รายการแรกของหน้าถัดไป (เดิมตรวจ "เกิน 8 รายการ" —
+      /* หน้าแรกใส่จนเต็ม: ที่ว่างเหนือช่องเซ็น (.pgap) ไม่พอให้รายการแรกของหน้าถัดไป (เดิมตรวจ "เกิน 8 รายการ" —
          ตั้งแต่มีช่องเซ็นทุกหน้า รายการชื่อสองบรรทัดหน้าแรกได้ 8 พอดี ตัวเลขตายตัวจึงไม่ได้บอกว่าแบ่งหน้าถูก)
          ยกเว้นหน้าถัดไปเป็นหน้าสุดท้ายที่เหลือรายการเดียว — รายการนั้นต้องอยู่กับยอดรวม */
       if (half.length > 1 && half[1].items > 1) {
-        const [fill, next] = await page.locator('.paper').evaluateAll((els) => [
-          els[0].querySelector('tr.fill')!.getBoundingClientRect().height,
-          els[1].querySelector('table.doc tbody tr:not(.fill)')!.getBoundingClientRect().height,
+        const [gap, next] = await page.locator('.paper').evaluateAll((els) => [
+          els[0].querySelector('.pgap')!.getBoundingClientRect().height,
+          els[1].querySelector('table.doc tbody tr')!.getBoundingClientRect().height,
         ]);
-        expect(fill, 'หน้าแรกใส่รายการจนเต็ม').toBeLessThan(next);
+        expect(gap, 'หน้าแรกใส่รายการจนเต็ม').toBeLessThan(next);
       }
       /* ผู้ใช้กำหนด 14 ธ.ค. 2569: ทุกหน้ามีช่องเซ็น หน้าสุดท้ายมีสรุป + เซ็น */
-      const parts = await page.locator('.paper').evaluateAll((els) => els.map((el) => ({
-        sign: el.querySelectorAll('.sign').length,
-        totals: el.querySelectorAll('.totals2').length,
-      })));
+      const parts = await page.locator('.paper').evaluateAll((els) => els.map((el) => {
+        const sign = el.querySelector('.sign')?.getBoundingClientRect();
+        const foot = el.querySelector('.brandfoot')!.getBoundingClientRect();
+        return {
+          sign: el.querySelectorAll('.sign').length,
+          totals: el.querySelectorAll('.totals2').length,
+          /* ระยะจากช่องเซ็นถึงท้ายกระดาษ (มม.) */
+          signToFoot: sign ? (foot.top - sign.bottom) * 25.4 / 96 : -1,
+        };
+      }));
       expect(parts.map((p) => p.sign), 'ช่องเซ็นทุกแผ่น').toEqual(parts.map(() => 1));
+      parts.forEach((p) => {
+        if (p.totals === 0) expect(p.signToFoot, 'หน้าที่มีต่อ: ช่องเซ็นอยู่ท้ายกระดาษ').toBeLessThan(5);
+      });
       expect(parts.map((p) => p.totals), 'ยอดรวมเฉพาะหน้าสุดท้ายของแต่ละชุด')
         .toEqual([...half.map((_, i) => (i === half.length - 1 ? 1 : 0)), ...half.map((_, i) => (i === half.length - 1 ? 1 : 0))]);
     });
