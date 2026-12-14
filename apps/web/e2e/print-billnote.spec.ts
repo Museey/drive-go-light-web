@@ -4,7 +4,7 @@ import { makeSession } from './session';
 
 /**
  * ใบวางบิลหลายหน้า (14 ธ.ค. 2569)
- * - ผู้ใช้กำหนด: ทุกหน้ามีช่องเซ็น หน้าสุดท้ายมีสรุป + เซ็น
+ * - ผู้ใช้กำหนด: ทุกหน้ามีช่องเซ็น หน้าสุดท้ายมีสรุป + เซ็น · ตารางไม่มีบรรทัดว่าง (แบบ B)
  * - เดิมแบ่งตายตัว 14/28 ใบ หน้าสุดท้ายเติมบรรทัดว่างจนครบ 28 แล้วต่อยอดรวม สูง 395 มม. พิมพ์เกินแผ่น
  *   ทุกแผ่นต้องไม่เกิน A4 และหน้า PDF ต้องเท่าจำนวนแผ่น
  *
@@ -58,7 +58,11 @@ for (const [label, addr] of Object.entries(ADDRS)) {
         await page.emulateMedia({ media: 'print' });
         const sheets = await page.locator('.paper').evaluateAll((els) => els.map((el) => ({
           mm: Math.round(el.getBoundingClientRect().height * 25.4 / 96 * 10) / 10,
-          docs: [...el.querySelectorAll('table.doc tbody tr')].filter((tr) => !tr.querySelector('td.blank')).length,
+          docs: el.querySelectorAll('table.doc tbody tr').length,
+          blank: el.querySelectorAll('td.blank').length,
+          signToFoot: el.querySelector('table.doc tfoot')
+            ? -1
+            : (el.getBoundingClientRect().bottom - el.querySelector('.sign')!.getBoundingClientRect().bottom) * 25.4 / 96,
           sign: el.querySelectorAll('.sign').length,
           total: el.querySelectorAll('table.doc tfoot').length,
         })));
@@ -70,6 +74,9 @@ for (const [label, addr] of Object.entries(ADDRS)) {
         const half = sheets.slice(0, sheets.length / 2);
         expect(half.reduce((a, s) => a + s.docs, 0), 'เอกสารครบทุกใบ').toBe(n);
         expect(sheets.map((s) => s.sign), 'ช่องเซ็นทุกแผ่น').toEqual(sheets.map(() => 1));
+        /* ผู้ใช้เลือกแบบ B (14 ธ.ค. 2569): ไม่มีบรรทัดว่าง · หน้าที่มีต่อ ช่องเซ็นอยู่ท้ายกระดาษ */
+        expect(sheets.map((s) => s.blank), 'ตารางไม่มีบรรทัดว่าง').toEqual(sheets.map(() => 0));
+        for (const s of sheets) if (s.signToFoot >= 0) expect(s.signToFoot, 'หน้าที่มีต่อ: ช่องเซ็นท้ายกระดาษ').toBeLessThan(20);
         const last = half.map((_, i) => (i === half.length - 1 ? 1 : 0));
         expect(sheets.map((s) => s.total), 'ยอดรวมเฉพาะหน้าสุดท้ายของแต่ละชุด').toEqual([...last, ...last]);
       } finally {
