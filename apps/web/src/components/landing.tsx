@@ -17,7 +17,8 @@ import './landing.css';
  */
 export function Landing() {
   return (
-    <div className="lp">
+    /* light-only: หน้าแนะนำระบบออกแบบไว้สว่างอย่างเดียว ไม่เปลี่ยนตามธีมมืด (globals.css) */
+    <div className="lp light-only">
       <LandingFonts />
       <a className="lp-skip" href="#lp-main">ข้ามไปยังเนื้อหา</a>
       <LandingTop />

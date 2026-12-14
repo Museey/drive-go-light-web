@@ -1,6 +1,7 @@
 import type { Metadata } from 'next';
 import { IBM_Plex_Sans_Thai, Plus_Jakarta_Sans } from 'next/font/google';
 import './globals.css';
+import { THEME_SCRIPT } from '@/components/theme';
 
 /**
  * ฟอนต์ของทั้งระบบ (24 พ.ย. 2569 — ผู้ใช้เลือกให้เหมือน drivegox.com)
@@ -36,7 +37,12 @@ export const metadata: Metadata = {
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
-    <html lang="th" className={`${latin.variable} ${thai.variable}`}>
+    /* data-theme ตั้งโดยสคริปต์ก่อน React โหลด — ฝั่งเซิร์ฟเวอร์ไม่รู้ค่า จึงบอก React ว่าไม่ต้องเทียบแอตทริบิวต์ของ <html> */
+    <html lang="th" className={`${latin.variable} ${thai.variable}`} suppressHydrationWarning>
+      <head>
+        {/* ธีมสว่าง/มืด (components/theme.ts) — ต้องรันก่อนวาดหน้าแรก ไม่งั้นโหมดมืดกะพริบขาวตอนเปิดหน้า */}
+        <script dangerouslySetInnerHTML={{ __html: THEME_SCRIPT }} />
+      </head>
       <body>{children}</body>
     </html>
   );

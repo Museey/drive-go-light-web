@@ -7,6 +7,7 @@ import { BLANK_FORM, TAB_LABEL, isCurrent, navItems, tabItems, type ShopNav } fr
 import { NavDrawer } from './nav-drawer';
 import type { Session } from '@/lib/auth';
 import { licenseLine, type LicenseBrief } from './license-line';
+import { ThemeMenu } from './theme-switch';
 
 /**
  * การนำทาง — เมนูหลักอยู่ด้านบน เมนูย่อยอยู่ซ้าย (ตามที่ผู้ใช้ขอ)
@@ -92,6 +93,7 @@ export function MenuBar({ session, current, license, tools, shop }: {
                 aria-label={`${session.name} · ${role}${lic ? ` · ${lic.text}` : ''}`}>
             {lic ? <span className={`lic ${lic.tone}`}>{lic.short}</span> : null}
           </span>
+          <ThemeMenu />
           <form autoComplete="off" action="/logout" method="post">
             <button type="submit" className="signout">ออกจากระบบ</button>
           </form>

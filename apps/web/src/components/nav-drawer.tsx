@@ -6,6 +6,7 @@ import { useEffect, useRef } from 'react';
 import { Icon } from './icon';
 import { isCurrent, subIsCurrent, type NavItem } from './nav-data';
 import type { BLANK_FORM } from './nav-data';
+import { ThemeSeg } from './theme-switch';
 
 /**
  * ลิ้นชักเมนู — มือถือและแท็บเล็ต
@@ -111,6 +112,7 @@ export function NavDrawer({
           <div className="foot">
             <span className="who">{name} · {role}</span>
             {note}
+            <ThemeSeg />
             <form autoComplete="off" action="/logout" method="post">
               <button type="submit" className="signout" style={{ width: '100%' }}>
                 ออกจากระบบ
