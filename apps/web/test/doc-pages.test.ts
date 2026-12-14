@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { FOOT_MM, pageBudget, rowLines, rowMm, splitPages, tailMm, type Tail } from '@/lib/doc-pages';
+import { FOOT_MM, SIGN_MM, pageBudget, rowLines, rowMm, splitPages, tailMm, type Tail } from '@/lib/doc-pages';
 
 /**
  * แบ่งหน้าเอกสาร A4 ตามความสูงของรายการ (10 ธ.ค. 2569 · อู่แจ้งว่าหน้าหนึ่งพิมพ์ได้แค่ 8 บรรทัด)
@@ -22,10 +22,19 @@ describe('แบ่งหน้า', () => {
     expect(splitPages(items(12), h, b)).toHaveLength(1);
   });
 
-  it('ใบหลายหน้า: หน้าแรกได้มากกว่าหน้าเดียว (ไม่มียอดรวม/ลายเซ็น) และหน้ากลางมากที่สุด', () => {
-    const pages = splitPages(items(80), h, pageBudget('QT', { ...plain, vat: true }));
-    expect(pages[0].length).toBeGreaterThanOrEqual(16);
+  it('ใบหลายหน้า: หน้าแรกได้มากกว่าหน้าเดียว (มีช่องเซ็นแต่ไม่มียอดรวม) และหน้ากลางมากที่สุด', () => {
+    const b = pageBudget('QT', { ...plain, vat: true });
+    const pages = splitPages(items(80), h, b);
+    let one = 1;
+    while (splitPages(items(one + 1), h, b).length === 1) one++;
+    expect(pages[0].length).toBeGreaterThan(one);
     expect(pages[1].length).toBeGreaterThan(pages[0].length);
+  });
+
+  /* ผู้ใช้ส่งใบกำกับภาษีตัวอย่าง (14 ธ.ค. 2569): ทุกหน้ามีช่องเซ็น หน้าสุดท้ายมีสรุป + เซ็น */
+  it('หน้าแรกและหน้ากลางกันที่ให้ช่องลายเซ็น', () => {
+    expect(SIGN_MM).toBeGreaterThanOrEqual(20);
+    expect(pageBudget('RC', plain).mid).toBeCloseTo(224.3 - SIGN_MM);
   });
 
   it('ทุกรายการอยู่ครบ เรียงเดิม ไม่ซ้ำ · หน้าสุดท้ายมีรายการเสมอ', () => {
