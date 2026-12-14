@@ -14,8 +14,8 @@
  *
  * หน้าแต่ละแบบจุไม่เท่ากัน
  *   one   หน้าเดียวจบ: หัวเอกสาร + กรอบลูกค้า/รถ(/อาการ) + ตาราง + ยอดรวม/ลายเซ็น
- *   first หน้าแรกของใบหลายหน้า: มีกรอบลูกค้า ไม่มียอดรวม/ลายเซ็น
- *   mid   หน้ากลาง: หัวเอกสาร + ตาราง
+ *   first หน้าแรกของใบหลายหน้า: มีกรอบลูกค้า + ช่องลายเซ็น ไม่มียอดรวม
+ *   mid   หน้ากลาง: หัวเอกสาร + ตาราง + ช่องลายเซ็น
  *   last  หน้าสุดท้าย: หัวเอกสาร + ตาราง + ยอดรวม/ลายเซ็น
  */
 export type Budget = { one: number; first: number; mid: number; last: number };
@@ -35,6 +35,11 @@ const HEAD = {
 } as const;
 const MID_MM = 224.3;
 const LAST_MM = 201.9;
+
+/* ช่องลายเซ็นท้ายหน้าแรกและหน้ากลางของใบหลายหน้า (14 ธ.ค. 2569 · ผู้ใช้กำหนดตามใบกำกับภาษีตัวอย่าง:
+   "ทุกหน้าต้องมีช่องให้เซ็น หน้าสุดท้ายมีสรุป + เซ็น") — วัดแล้ว 18.2 มม. + ระยะห่างบน 2.1 มม. ปัดขึ้น
+   ที่ว่างของ first/mid ข้างบนวัดตอนหน้าเหล่านี้ยังไม่มีช่องเซ็น จึงหักออกที่นี่ · one/last มีช่องเซ็นอยู่แล้วตอนวัด */
+export const SIGN_MM = 21;
 
 /* ---- กรอบลูกค้า/รถ/อาการ (หน้าแรกเท่านั้น) — ส่วนที่ยาวกว่าใบที่วัด ----
    ค่าในกรอบตัวอักษร 13.5px บรรทัดละ 4.9 มม. · ช่องซ้ายของกรอบลูกค้าและกรอบอาการแต่ละกล่องกว้างราว 330px */
@@ -87,8 +92,8 @@ export function pageBudget(kind: string, t: Tail, head?: Head): Budget {
   const end = tailMm(kind, t) + FOOT_MM[t.foot];
   return {
     one: h.one - extra - end,
-    first: h.first - extra,
-    mid: MID_MM,
+    first: h.first - extra - SIGN_MM,
+    mid: MID_MM - SIGN_MM,
     last: LAST_MM - end,
   };
 }
@@ -125,7 +130,7 @@ export function textPx(s: string, fontPx = 15): number {
  *   ตอนนี้ก้อนที่มีอักษรไทยไหลต่อจากบรรทัดเดิม (ยังเผื่อ 10% ที่ตัดได้เฉพาะระหว่างคำ)
  */
 const THAI = /[฀-๿]/;
-function paraLines(text: string, px: number, fontPx: number): number {
+export function paraLines(text: string, px: number, fontPx: number): number {
   const fit = px * 0.97;
   const long = px * 0.9;
   return text.split('\n').reduce((total, para) => {

@@ -18,7 +18,7 @@ import { COPY_LABELS, PRINT_TITLE } from '@/lib/doc-print';
  * ยอดสุทธิ และจำนวนเงินตัวอักษรเหมือนหน้าพิมพ์เดิม · ดู docs/ui-layout-spec.md §13
  * ยกเว้นใบเสร็จ: ต่อท้ายยอดรวมด้วย หัก ณ ที่จ่าย (ถ้ามี) · ชำระแล้ว · คงค้างชำระ (ผู้ใช้ขอเพิ่ม 17 ก.ย. 2569)
  *
- * แบ่งหน้า A4 ด้วย lib/doc-pages.ts — ยอดรวม/ลายเซ็นอยู่หน้าสุดท้าย · ทุกแผ่นสูงเท่า A4 พอดี บรรทัดว่างเติมจนเต็ม (tr.fill)
+ * แบ่งหน้า A4 ด้วย lib/doc-pages.ts — ช่องลายเซ็นทุกหน้า ยอดรวมอยู่หน้าสุดท้าย · ทุกแผ่นสูงเท่า A4 พอดี บรรทัดว่างเติมจนเต็ม (tr.fill)
  */
 export type Brand = { logoUrl: string; ownerName: string; signatureUrl: string; warrantyText: string };
 
@@ -155,6 +155,26 @@ export function DocSheets({ doc, shop, brand, payQr }: {
      ไปแปะใต้ชื่ออีกคน (ช่องผู้รับเงินบนใบพิมพ์ชื่อใครก็ได้) */
   const ownerTitle = doc.creatorJobTitle && owner.trim() === doc.creatorName.trim() ? doc.creatorJobTitle : '';
 
+  /* ช่องลายเซ็นทุกหน้า (14 ธ.ค. 2569 · ผู้ใช้ส่งใบกำกับภาษีตัวอย่าง: "ทุกหน้าต้องมีช่องให้เซ็น ถ้ามากกว่า 1 หน้า
+     ทุกหน้าเซ็นเฉย ๆ แต่หน้าสุดท้ายมีสรุป + เซ็น") — หน้าก่อนหน้าสุดท้ายมีแค่ช่องเซ็น ยอดรวมอยู่หน้าสุดท้ายหน้าเดียว
+     ที่ว่างของหน้าเหล่านี้หักช่องเซ็นไว้แล้วใน lib/doc-pages.ts (SIGN_MM) */
+  const signs = (
+    <div className="sign">
+      <div><div className="line" />ผู้รับสินค้า</div>
+      <div>
+        {brand.signatureUrl ? (
+          /* eslint-disable-next-line @next/next/no-img-element */
+          <img src={brand.signatureUrl} alt="" style={{ height: 26, display: 'block', margin: '0 auto -26px', objectFit: 'contain' }} />
+        ) : null}
+        <div className="line" />
+        {kind === 'RC' ? 'ผู้รับเงิน' : kind === 'QT' ? 'ผู้เสนอราคา' : 'ผู้ส่งมอบงาน'}
+        <br /><span style={{ fontSize: 11 }}>( {owner} )</span>
+        {ownerTitle ? <><br /><span className="sign-title">{ownerTitle}</span></> : null}
+      </div>
+      <div><div className="line" />{kind === 'QT' ? 'ผู้อนุมัติซ่อม' : 'ผู้มีอำนาจลงนาม'}</div>
+    </div>
+  );
+
   return (
     <>
       <div className="printbar">
@@ -283,7 +303,10 @@ export function DocSheets({ doc, shop, brand, payQr }: {
             </table>
 
             {pi < N - 1 ? (
-              <div className="brandfoot"><span>DriveGoLight! · {shop.name}</span><span>{doc.docNo} · ต่อหน้าถัดไป</span></div>
+              <>
+                {signs}
+                <div className="brandfoot"><span>DriveGoLight! · {shop.name}</span><span>{doc.docNo} · ต่อหน้าถัดไป</span></div>
+              </>
             ) : (
               <>
                 <div className="tail2">
@@ -325,20 +348,7 @@ export function DocSheets({ doc, shop, brand, payQr }: {
                   </table>
                 </div>
 
-                <div className="sign">
-                  <div><div className="line" />ผู้รับสินค้า</div>
-                  <div>
-                    {brand.signatureUrl ? (
-                      /* eslint-disable-next-line @next/next/no-img-element */
-                      <img src={brand.signatureUrl} alt="" style={{ height: 26, display: 'block', margin: '0 auto -26px', objectFit: 'contain' }} />
-                    ) : null}
-                    <div className="line" />
-                    {kind === 'RC' ? 'ผู้รับเงิน' : kind === 'QT' ? 'ผู้เสนอราคา' : 'ผู้ส่งมอบงาน'}
-                    <br /><span style={{ fontSize: 11 }}>( {owner} )</span>
-                    {ownerTitle ? <><br /><span className="sign-title">{ownerTitle}</span></> : null}
-                  </div>
-                  <div><div className="line" />{kind === 'QT' ? 'ผู้อนุมัติซ่อม' : 'ผู้มีอำนาจลงนาม'}</div>
-                </div>
+                {signs}
 
                 {payQr ? (
                   <div className="payqr">

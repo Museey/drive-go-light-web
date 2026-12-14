@@ -165,7 +165,24 @@ test.describe.serial('ใบเสนอราคาเต็มแผ่น A4'
       for (const s of r.sheets) expect(s.mm).toBe(296.5);
       const half = r.sheets.slice(0, r.sheets.length / 2);
       expect(half.reduce((a, s) => a + s.items, 0)).toBe(n);
-      if (half.length > 1) expect(half[0].items, 'หน้าแรกของใบหลายหน้า').toBeGreaterThan(8);
+      /* หน้าแรกใส่จนเต็ม: บรรทัดว่างที่เหลือไม่พอให้รายการแรกของหน้าถัดไป (เดิมตรวจ "เกิน 8 รายการ" —
+         ตั้งแต่มีช่องเซ็นทุกหน้า รายการชื่อสองบรรทัดหน้าแรกได้ 8 พอดี ตัวเลขตายตัวจึงไม่ได้บอกว่าแบ่งหน้าถูก)
+         ยกเว้นหน้าถัดไปเป็นหน้าสุดท้ายที่เหลือรายการเดียว — รายการนั้นต้องอยู่กับยอดรวม */
+      if (half.length > 1 && half[1].items > 1) {
+        const [fill, next] = await page.locator('.paper').evaluateAll((els) => [
+          els[0].querySelector('tr.fill')!.getBoundingClientRect().height,
+          els[1].querySelector('table.doc tbody tr:not(.fill)')!.getBoundingClientRect().height,
+        ]);
+        expect(fill, 'หน้าแรกใส่รายการจนเต็ม').toBeLessThan(next);
+      }
+      /* ผู้ใช้กำหนด 14 ธ.ค. 2569: ทุกหน้ามีช่องเซ็น หน้าสุดท้ายมีสรุป + เซ็น */
+      const parts = await page.locator('.paper').evaluateAll((els) => els.map((el) => ({
+        sign: el.querySelectorAll('.sign').length,
+        totals: el.querySelectorAll('.totals2').length,
+      })));
+      expect(parts.map((p) => p.sign), 'ช่องเซ็นทุกแผ่น').toEqual(parts.map(() => 1));
+      expect(parts.map((p) => p.totals), 'ยอดรวมเฉพาะหน้าสุดท้ายของแต่ละชุด')
+        .toEqual([...half.map((_, i) => (i === half.length - 1 ? 1 : 0)), ...half.map((_, i) => (i === half.length - 1 ? 1 : 0))]);
     });
   }
 });
