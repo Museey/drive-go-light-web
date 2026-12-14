@@ -47,27 +47,48 @@ function overflowingSheet(count: number): number {
   }
 }
 
+/* ดึงรายการกลับขึ้นหน้าก่อน (14 ธ.ค. 2569 · อู่ส่งคลิป: ใบเสร็จ 9 รายการ หน้าแรกเหลือบรรทัดว่างเกือบครึ่งแผ่น
+   แต่รายการที่ 9 กับยอดรวมไปอยู่หน้าสอง) — เดิมการวัดเลื่อนรายการลงได้ทางเดียว ตัวประเมินเผื่อเกินเมื่อไร
+   ก็เสียหน้าเปล่า ๆ ตอนนี้พอไม่มีแผ่นล้นแล้ว ลองย้ายรายการแรกของหน้าถัดไปขึ้นมาทีละรายการ
+   (หน้าถัดไปหมดก็รวมเป็นหน้าเดียวกัน — ยอดรวม/ลายเซ็นขึ้นมาด้วย) วัดใหม่ ล้นก็คืนค่าเดิมแล้วไปรอยต่อหน้าถัดไป */
+type Fit = { sizes: number[]; undo: number[] | null; seam: number; done: boolean };
+
 /** แบ่งหน้าแล้วคืน fitted = วัดเสร็จแล้ว (หน้าพิมพ์ติด data-fit="done" ให้เทสต์รอได้) */
 function useFitPages<T>(items: T[], estimate: T[][]): { pages: T[][]; fitted: boolean } {
-  const [sizes, setSizes] = useState(() => estimate.map((p) => p.length));
-  const [fitted, setFitted] = useState(false);
+  const [fit, setFit] = useState<Fit>(() => ({ sizes: estimate.map((p) => p.length), undo: null, seam: 0, done: false }));
   useEffect(() => {
+    if (fit.done) return;
     let live = true;
     void (async () => {
-      if (!window.matchMedia('(min-width: 768px)').matches) { setFitted(true); return; }
+      const { sizes, undo, seam } = fit;
+      if (!window.matchMedia('(min-width: 768px)').matches) { setFit({ ...fit, done: true }); return; }
       await document.fonts.ready;
       if (!live) return;
       /* แผ่นของต้นฉบับชุดเดียวพอ — สำเนาเนื้อหาเดียวกัน */
       const i = overflowingSheet(sizes.length);
-      if (i < 0 || sizes[i] <= 1) { setFitted(true); return; }
+      if (undo) {
+        /* ผลของการลองดึงขึ้น: ล้นก็คืนค่าเดิม แล้วรอยต่อนี้ถือว่าเต็มแล้ว · ไม่ล้นก็ลองดึงอีกรายการ */
+        setFit(i >= 0 ? { sizes: undo, undo: null, seam: seam + 1, done: false } : { sizes, undo: null, seam, done: false });
+        return;
+      }
+      if (i >= 0) {
+        if (sizes[i] <= 1) { setFit({ ...fit, done: true }); return; }
+        const next = [...sizes];
+        next[i] -= 1;
+        if (i + 1 < next.length) next[i + 1] += 1;
+        else next.push(1);
+        setFit({ sizes: next, undo: null, seam, done: false });
+        return;
+      }
+      if (seam >= sizes.length - 1) { setFit({ ...fit, done: true }); return; }
       const next = [...sizes];
-      next[i] -= 1;
-      if (i + 1 < next.length) next[i + 1] += 1;
-      else next.push(1);
-      setSizes(next);
+      next[seam] += 1;
+      next[seam + 1] -= 1;
+      setFit({ sizes: next.filter((n) => n > 0), undo: sizes, seam, done: false });
     })();
     return () => { live = false; };
-  }, [sizes]);
+  }, [fit]);
+  const { sizes, done: fitted } = fit;
 
   const pages: T[][] = [];
   let k = 0;
