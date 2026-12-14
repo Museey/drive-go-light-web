@@ -294,16 +294,12 @@ export function DocSheets({ doc, shop, brand, payQr }: {
                     <td style={{ textAlign: 'right' }}>{baht(it.lineTotal)}</td>
                   </tr>
                 ))}
-                {/* บรรทัดว่างเต็มแผ่นถึงท้ายกระดาษ — แถวนี้ยืดกินที่ที่เหลือของแผ่น A4 แล้ววาดเส้นทุกระยะหนึ่งบรรทัด
-                    (globals.css · tr.fill) จำนวนบรรทัดว่างจึงพอดีกระดาษเสมอ ไม่ว่าส่วนอื่นของใบจะสูงเท่าไร */}
-                <tr className="fill" aria-hidden="true">
-                  {Array.from({ length: colCount }).map((_, j) => <td key={j} />)}
-                </tr>
               </tbody>
             </table>
 
             {pi < N - 1 ? (
               <>
+                <div className="pgap" aria-hidden="true" />
                 {signs}
                 <div className="brandfoot"><span>DriveGoLight! · {shop.name}</span><span>{doc.docNo} · ต่อหน้าถัดไป</span></div>
               </>
@@ -348,6 +344,7 @@ export function DocSheets({ doc, shop, brand, payQr }: {
                   </table>
                 </div>
 
+                <div className="pgap pgap-a" aria-hidden="true" />
                 {signs}
 
                 {payQr ? (
@@ -382,6 +379,7 @@ export function DocSheets({ doc, shop, brand, payQr }: {
                     <b>ชำระเงินโอนเข้าบัญชี:</b> ธนาคาร {bank!.bank} · เลขที่บัญชี <b className="mono">{bank!.no}</b> · ชื่อบัญชี {bank!.name}
                   </div>
                 ) : null}
+                <div className="pgap pgap-b" aria-hidden="true" />
                 <div className="brandfoot"><span>DriveGoLight! · {shop.name}</span><span>{doc.docNo}</span></div>
               </>
             )}
