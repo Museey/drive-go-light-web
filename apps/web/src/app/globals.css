@@ -369,6 +369,9 @@ a { color: inherit; text-decoration: none; }
   color: var(--on-brand-2); cursor: pointer;
 }
 .theme-btn:hover, .theme-btn[aria-expanded='true'] { background: rgba(255,255,255,.12); color: var(--on-brand); }
+/* เดสก์ท็อปใช้เมาส์ — ปุ่มแคบลง แถบเมนูที่ 1280 เหลือที่ไม่พอปุ่มกว้าง 44px (เมนูล้นกล่อง 7px · e2e responsive.spec จับได้)
+   สูงเท่าเดิม กดง่ายเท่าเดิม เหมือนปุ่มอื่นที่ย่อตอน ≥ 1280 (.seg-btn · td > button.lnk) */
+@media (min-width: 1280px) { .theme-btn { width: 2rem; } }
 .theme-pop {
   position: fixed; z-index: var(--z-drawer);   /* top/right ตั้งจากตำแหน่งปุ่ม (theme-switch.tsx) */
   min-width: 9.5rem; padding: .3125rem; display: flex; flex-direction: column; gap: 2px;
