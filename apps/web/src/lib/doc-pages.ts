@@ -130,7 +130,7 @@ export function textPx(s: string, fontPx = 15): number {
  *   ตอนนี้ก้อนที่มีอักษรไทยไหลต่อจากบรรทัดเดิม (ยังเผื่อ 10% ที่ตัดได้เฉพาะระหว่างคำ)
  */
 const THAI = /[฀-๿]/;
-function paraLines(text: string, px: number, fontPx: number): number {
+export function paraLines(text: string, px: number, fontPx: number): number {
   const fit = px * 0.97;
   const long = px * 0.9;
   return text.split('\n').reduce((total, para) => {

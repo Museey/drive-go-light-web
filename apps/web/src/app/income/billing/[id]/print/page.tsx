@@ -9,6 +9,7 @@ import { BackFab } from '@/components/back-fab';
 import { PrintButton } from '../../../[id]/print/print-button';
 import { baht, KIND_SHORT, thDate, thDateLong } from '@/lib/format';
 import { COPY_LABELS } from '@/components/doc-paper';
+import { billCaps, splitBill } from '@/lib/billnote-pages';
 
 export const dynamic = 'force-dynamic';
 
@@ -25,12 +26,25 @@ export default async function BillnotePrintPage({ params }: { params: Promise<{ 
   if (!data) notFound();
 
   const { note, docs } = data;
-  /* แบ่งหน้า A4: หน้าแรก 14 ใบ หน้าต่อไป 28 ใบ · ยอดรวม/ลายเซ็นหน้าสุดท้าย */
-  const CAP1 = 14; const CAPN = 28;
-  const pages: typeof docs[] = [];
-  if (docs.length <= CAP1) pages.push(docs);
-  else { pages.push(docs.slice(0, CAP1)); for (let k = CAP1; k < docs.length; k += CAPN) pages.push(docs.slice(k, k + CAPN)); }
+  /* แบ่งหน้า A4 ตามความสูงจริง (lib/billnote-pages.ts) · ช่องเซ็นทุกหน้า ยอดรวมหน้าสุดท้าย
+     เดิมตายตัว 14/28 ใบซึ่งล้นกระดาษ — ดูหมายเหตุในไฟล์นั้น */
+  const caps = billCaps({ addr: note.partyAddrText ?? '', note: note.note ?? '' });
+  const pages = splitBill(docs, caps);
   let runningIndex = 0;
+
+  /* ช่องเซ็นทุกหน้า (14 ธ.ค. 2569 · ผู้ใช้กำหนด: ถ้ามากกว่า 1 หน้า ทุกหน้าเซ็นเฉย ๆ แต่หน้าสุดท้ายมีสรุป + เซ็น) */
+  const signs = (
+    <div className="sign">
+      <div>
+        <div className="line" />ผู้วางบิล
+        <br /><span style={{ fontSize: '0.875rem' }}>( {note.byWhom || '................................................'} )</span>
+      </div>
+      <div>
+        <div className="line" />ผู้รับวางบิล
+        <br /><span style={{ fontSize: '0.875rem' }}>( ................................................ )</span>
+      </div>
+    </div>
+  );
 
   return (
     <>
@@ -112,7 +126,9 @@ export default async function BillnotePrintPage({ params }: { params: Promise<{ 
                   <td style={{ textAlign: 'right' }}>{baht(d.outstanding)}</td>
                 </tr>
               ))}
-              {Array.from({ length: pi === pages.length - 1 ? Math.max(0, (pi === 0 ? 8 : CAPN) - chunk.length) : 0 }).map((_, i) => (
+              {/* บรรทัดว่างหน้าสุดท้าย: ใบหน้าเดียวอย่างน้อย 8 บรรทัดเหมือนเดิม · ใบหลายหน้าเติมจนเต็มที่ว่างของหน้า
+                  (เดิมเติมจนครบ 28 บรรทัดทุกกรณี หน้าสุดท้ายจึงล้นกระดาษ) */}
+              {Array.from({ length: pi === pages.length - 1 ? Math.max(0, (pi === 0 ? Math.min(8, caps.last) : caps.last) - chunk.length) : 0 }).map((_, i) => (
                 <tr key={`b-${i}`}>
                   <td className="blank">&nbsp;</td><td /><td /><td /><td /><td />
                 </tr>
@@ -155,24 +171,16 @@ export default async function BillnotePrintPage({ params }: { params: Promise<{ 
             </div>
           </div>
 
-          <div className="sign">
-            <div>
-              <div className="line" />ผู้วางบิล
-              <br /><span style={{ fontSize: '0.875rem' }}>( {note.byWhom || '................................................'} )</span>
-            </div>
-            <div>
-              <div className="line" />ผู้รับวางบิล
-              <br /><span style={{ fontSize: '0.875rem' }}>( ................................................ )</span>
-            </div>
-          </div>
+          {signs}
 
           <div className="brandfoot">
             <span>จัดทำด้วยโปรแกรม DriveGoLight!</span>
             <span>www.drivebizbegin.com</span>
           </div>
-          </>) : (
+          </>) : (<>
+            {signs}
             <div style={{ fontSize: '0.875rem', marginTop: 10, color: '#555', textAlign: 'right' }}>ต่อหน้าถัดไป → (หน้า {pi + 1}/{pages.length})</div>
-          )}
+          </>)}
         </div>
         ); }); })}
       </div>
