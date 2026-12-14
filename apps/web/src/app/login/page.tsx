@@ -41,7 +41,7 @@ export default async function LoginPage({
         <header><h2>เข้าสู่ระบบ</h2></header>
         <div className="body">
           {sp.error ? (
-            <div className="note" style={{ background: '#FCF1F1', borderColor: '#EEC4C4', color: '#7A2020' }}>
+            <div className="note" style={{ background: 'var(--due-bg)', borderColor: 'var(--due-line)', color: 'var(--due-ink)' }}>
               {sp.error}
             </div>
           ) : null}

@@ -240,7 +240,7 @@ export function ShopForm({ shop }: { shop: ShopSettings }) {
         <div className="tag-row">
           {sig ? (
             /* eslint-disable-next-line @next/next/no-img-element */
-            <img src={sig} alt="ลายเซ็น" style={{ width: 120, height: 56, objectFit: 'contain', border: '1px solid var(--line)', borderRadius: 6, background: '#fff' }} />
+            <img src={sig} alt="ลายเซ็น" style={{ width: 120, height: 56, objectFit: 'contain', border: '1px solid var(--line)', borderRadius: 6, background: 'var(--paper-white)' }} />
           ) : (
             <div style={{ width: 120, height: 56, border: '1px dashed var(--line)', borderRadius: 6, display: 'grid', placeItems: 'center', fontSize: '0.875rem', color: 'var(--ink-3)' }}>ไม่มี</div>
           )}

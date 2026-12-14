@@ -39,7 +39,7 @@ export function PageSize({
         <Link key={n} className="chip"
               href={{ pathname: base, query: { ...keep, ...(n === defaultSize ? {} : { size: n }) } }}
               style={n === size
-                ? { background: 'var(--brand)', color: '#fff', borderColor: 'var(--brand)' }
+                ? { background: 'var(--brand)', color: 'var(--on-brand)', borderColor: 'var(--brand)' }
                 : undefined}>
           {n}
         </Link>

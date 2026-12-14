@@ -732,7 +732,7 @@ export function DocEditor({
                   <div className="field">
                     <label>วันครบกำหนด <span className="hint">พิมพ์ วว/ดด/ปป หรือกดปฏิทิน</span></label>
                     {/* แก้วันครบกำหนดตรง ๆ ได้ — ระบบคำนวณกลับเป็นจำนวนวันเครดิตให้ */}
-                    <ThaiDateField value={doc.creditDays > 0 ? dueDate : ''} style={{ background: '#FFF3CC', borderColor: '#F0C24A', fontWeight: 600 }}
+                    <ThaiDateField value={doc.creditDays > 0 ? dueDate : ''} style={{ background: 'var(--amber-bg)', borderColor: 'var(--amber-line)', fontWeight: 600 }}
                                    onChange={(iso) => set('creditDays', Math.max(0, daysBetweenIso(doc.docDate, iso)))} />
                   </div>
                 </div>
@@ -815,7 +815,7 @@ export function DocEditor({
 
         {expired.length > 0 ? (
           <div className="body" style={{ paddingBottom: 0 }}>
-            <div className="note" style={{ background: '#FCF1F1', borderColor: '#EEC4C4', color: '#7A2020' }}>
+            <div className="note" style={{ background: 'var(--due-bg)', borderColor: 'var(--due-line)', color: 'var(--due-ink)' }}>
               <b>ของที่จะถูกตัดหมดอายุแล้ว {expired.length} บรรทัด</b> —{' '}
               {expired.map((x) => `${x.item.code || x.item.name}`).join(' · ')}
               <br />
@@ -844,7 +844,7 @@ export function DocEditor({
 
         {notFound ? (
           <div className="body" style={{ paddingBottom: 0 }}>
-            <div className="note" style={{ background: '#FCF1F1', borderColor: '#EEC4C4' }}>
+            <div className="note" style={{ background: 'var(--due-bg)', borderColor: 'var(--due-line)' }}>
               ยิงแล้วไม่พบบาร์โค้ด <b className="mono">{notFound}</b> ในทะเบียนสินค้า
               <div className="tag-row" style={{ marginTop: 8 }}>
                 <a className="btn" target="_blank" rel="noreferrer" href={`/stock/new?barcode=${encodeURIComponent(notFound)}`}>

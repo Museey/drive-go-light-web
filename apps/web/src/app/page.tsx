@@ -106,7 +106,7 @@ export default async function HomePage({
     <Shell current="/" title="หน้าแรก"
            sub={`${shop.vatRegistered ? `ภาษีมูลค่าเพิ่ม ${shop.vatRate}%` : 'ไม่จดภาษีมูลค่าเพิ่ม'} · หัก ณ ที่จ่าย ${shop.whtRate}%`}>
       {sp.denied ? (
-        <div className="note" style={{ background: '#FCF1F1', borderColor: '#EEC4C4', color: '#7A2020' }}>
+        <div className="note" style={{ background: 'var(--due-bg)', borderColor: 'var(--due-line)', color: 'var(--due-ink)' }}>
           คุณไม่มีสิทธิ์เข้าเมนู <b>{PERM_LABEL[sp.denied] ?? sp.denied}</b> — ติดต่อเจ้าของกิจการหากต้องใช้งาน
         </div>
       ) : null}

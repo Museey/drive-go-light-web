@@ -177,7 +177,7 @@ export default async function NewDocPage({
           {KINDS.filter((k) => canIssueKind(k, shop.vatRegistered)).map((k) => (
             <Link key={k} className="chip"
                   href={{ pathname: '/income/new', query: { kind: k, ...(sp.from ? { from: sp.from } : {}) } }}
-                  style={k === kind ? { background: 'var(--brand)', color: '#fff', borderColor: 'var(--brand)' } : undefined}>
+                  style={k === kind ? { background: 'var(--brand)', color: 'var(--on-brand)', borderColor: 'var(--brand)' } : undefined}>
               {KIND_LABEL[k]}
             </Link>
           ))}

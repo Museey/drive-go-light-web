@@ -73,7 +73,7 @@ export function MoveForm({ productId, unit, today, shelfLifeMonths }: {
                   onClick={() => setDirection(d)}
                   aria-pressed={direction === d}
                   style={direction === d
-                    ? { background: 'var(--brand)', color: '#fff', borderColor: 'var(--brand)' }
+                    ? { background: 'var(--brand)', color: 'var(--on-brand)', borderColor: 'var(--brand)' }
                     : undefined}>
             {DIR_LABEL[d]}
           </button>

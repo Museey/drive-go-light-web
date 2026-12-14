@@ -83,7 +83,7 @@ export default async function ExpensePage({
   const { hist: _hist, ...printFilters } = filters;
   const printQuery = new URLSearchParams(printFilters).toString();
   const chipStyle = (on: boolean) =>
-    on ? { background: 'var(--brand)', color: '#fff', borderColor: 'var(--brand)' } : undefined;
+    on ? { background: 'var(--brand)', color: 'var(--on-brand)', borderColor: 'var(--brand)' } : undefined;
 
   return (
     <Shell

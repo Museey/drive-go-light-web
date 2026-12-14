@@ -14,7 +14,7 @@ export function BuyDocActions({ id, startVoiding }: {
 
   if (voiding) {
     return (
-      <div className="card" style={{ borderColor: '#EEC4C4' }}>
+      <div className="card" style={{ borderColor: 'var(--due-line)' }}>
         <header><h2>ยกเลิกเอกสาร</h2></header>
         <div className="body">
           <p style={{ marginBottom: 12 }}>

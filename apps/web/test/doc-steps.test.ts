@@ -29,7 +29,8 @@ describe('DocSteps', () => {
     expect(css).toMatch(/\.step\.current \{ background: var\(--steel-dk\)/);
     expect(css).toMatch(/\.step\.next \{ background: var\(--accent\)/);
     expect(css).toMatch(/\.step\.done \{ border-color: var\(--ok\)/);
-    expect(css).toMatch(/\.steps \{[^}]*background: #fff/);
+    /* พื้นขาวในธีมสว่าง (--card = #FFFFFF) · ธีมมืดเป็นพื้นการ์ดเข้ม (PLAN-dark-theme-2569-12-14.md) */
+    expect(css).toMatch(/\.steps \{[^}]*background: var\(--card\)/);
   });
   it('ใช้ทั้งหน้าเอกสาร (รู้แม่/ลูก) และในฟอร์ม', () => {
     expect(detail).toContain('<DocSteps kind={doc.kind} id={id}');

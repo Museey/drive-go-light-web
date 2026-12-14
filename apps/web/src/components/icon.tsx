@@ -94,7 +94,7 @@ const PATHS: Record<string, Draw> = {
     <path d="M38 10l4-4M10 10 6 6" opacity=".5"/>`,
   claim: (c: string) => `
     <path d="M12 6h17l9 9v27H12z"/><path d="M29 6v9h9"/>
-    <circle cx="31" cy="33" r="8" fill="#fff"/><path d="M28 30l6 6M34 30l-6 6" stroke-width="2.4"/>`,
+    <circle cx="31" cy="33" r="8" style="fill:var(--ic-on-card)"/><path d="M28 30l6 6M34 30l-6 6" stroke-width="2.4"/>`,
   sales: (c: string) => `
     <path d="M7 38V10"/><path d="M7 38h34"/>
     <path d="M12 32l8-9 7 5 11-13" stroke-width="2.5"/><path d="M32 15h6v6"/>`,
@@ -115,7 +115,7 @@ const PATHS: Record<string, Draw> = {
     <path d="M7 42V10a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v32"/>
     <path d="M4 42h27"/><path d="M13 42v-8h8v8"/>
     <path d="M12.5 14h3.4M18.5 14h3.4M12.5 20h3.4M18.5 20h3.4M12.5 26h3.4M18.5 26h3.4"/>
-    <circle cx="37" cy="33" r="7.5" fill="#fff"/><path d="M37 29.2v7.6M33.2 33h7.6" stroke-width="2.3"/>`,
+    <circle cx="37" cy="33" r="7.5" style="fill:var(--ic-on-card)"/><path d="M37 29.2v7.6M33.2 33h7.6" stroke-width="2.3"/>`,
   addBox: (c: string) => `
     <path d="M22 8 36 15v14l-14 7-14-7V15z"/><path d="M8 15l14 7 14-7"/><path d="M22 22v14"/>
     <circle cx="37" cy="35" r="7.5"/><path d="M37 31.2v7.6M33.2 35h7.6" stroke-width="2.3"/>`,
@@ -135,7 +135,7 @@ const PATHS: Record<string, Draw> = {
     <path d="M6 40V10a2 2 0 0 1 2-2h15a2 2 0 0 1 2 2v30"/>
     <path d="M3 40h25"/><path d="M12 40v-7h7v7"/>
     <path d="M11 14h3.2M17 14h3.2M11 20h3.2M17 20h3.2M11 26h3.2M17 26h3.2"/>
-    <circle cx="33" cy="28" r="7.5" fill="#fff"/><path d="M38.5 33.5 45 40" stroke-width="2.6"/>`,
+    <circle cx="33" cy="28" r="7.5" style="fill:var(--ic-on-card)"/><path d="M38.5 33.5 45 40" stroke-width="2.6"/>`,
   /* 07.5 ถังขยะ — เอกสารที่ลบ/ยกเลิก */
   /* 05.10 ชุดอะไหล่ซ่อมบำรุง — กล่องมีชิ้นส่วนหลายชิ้น */
   kit: (c: string) => `
@@ -154,6 +154,34 @@ export type IconName = keyof typeof PATHS;
 
 export const ICON_NAMES = Object.keys(PATHS) as IconName[];
 
+/**
+ * สีไอคอนตามธีม — ผังเมนู (menu-map.ts) เก็บค่าสีตรงตามต้นฉบับรุ่น 6.4 (มีเทสต์เทียบทีละตัว)
+ * ตรงนี้แปลงเป็นตัวแปรใน globals.css ให้ธีมมืดเปลี่ยนเฉดได้ ธีมสว่างได้สีเดิมเป๊ะ
+ * สีที่ไม่มีในตารางส่งผ่านไปตามเดิม
+ */
+export const ICON_VAR: Record<string, string> = {
+  '#1D8A5F': 'var(--ic-green)',
+  '#0F5C3E': 'var(--ic-green-dk)',
+  '#2F7D5C': 'var(--ic-moss)',
+  '#2E8B3D': 'var(--ic-leaf)',
+  '#1D7A5F': 'var(--ic-teal)',
+  '#C25A18': 'var(--ic-orange)',
+  '#B4720B': 'var(--ic-amber)',
+  '#7A4E00': 'var(--amber-ink-2)',
+  '#B3382C': 'var(--ic-red)',
+  '#1F5FBF': 'var(--ic-blue)',
+  '#2563EB': 'var(--t-blue)',
+  '#5B3FBF': 'var(--ic-violet)',
+  '#5A6B76': 'var(--ic-slate)',
+  '#43535F': 'var(--ic-ink)',
+  /* บนแถบเมนูสีเขียว */
+  '#FFF': 'var(--on-brand)',
+  '#D7EEE2': 'var(--on-brand-2)',
+  '#BFE3D6': 'var(--on-brand-3)',
+};
+
+export const iconColor = (c: string) => ICON_VAR[c.toUpperCase()] ?? c;
+
 export function Icon({
   name, color = 'currentColor', size = 28, style,
 }: {
@@ -165,20 +193,21 @@ export function Icon({
   const draw = PATHS[name];
   if (!draw) return null;
 
+  /* สีไปทาง CSS color แล้ววาดด้วย currentColor — ค่าแบบ var(--…) ใช้ในแอตทริบิวต์ stroke ตรง ๆ ไม่ได้ */
   return (
     <svg
       viewBox="0 0 48 48"
       width={size}
       height={size}
       fill="none"
-      stroke={color}
+      stroke="currentColor"
       strokeWidth={2.1}
       strokeLinecap="round"
       strokeLinejoin="round"
-      style={style}
+      style={{ color: iconColor(color), ...style }}
       aria-hidden="true"
       /* เส้น path ยกมาจากต้นฉบับโดยตรง ไม่ได้มาจากผู้ใช้ */
-      dangerouslySetInnerHTML={{ __html: draw(color) }}
+      dangerouslySetInnerHTML={{ __html: draw('currentColor') }}
     />
   );
 }

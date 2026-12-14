@@ -441,7 +441,7 @@ export function BuyEditor({ initial, vatRate, mode, docNo, returnTo, docNoPrevie
                 <NumInput className="in mono amber" id="creditDays" inputMode="numeric" value={doc.creditDays}
                        onNum={(num) => set('creditDays', Math.max(0, num))} /></div>
               <div className="field"><label>วันครบกำหนด <span className="hint">พิมพ์ วว/ดด/ปป หรือกดปฏิทิน</span></label>
-                <ThaiDateField value={doc.creditDays > 0 ? dueDate : ''} style={{ background: '#FFF3CC', borderColor: '#F0C24A', fontWeight: 600 }}
+                <ThaiDateField value={doc.creditDays > 0 ? dueDate : ''} style={{ background: 'var(--amber-bg)', borderColor: 'var(--amber-line)', fontWeight: 600 }}
                                onChange={(iso) => set('creditDays', Math.max(0, Math.round((new Date(iso + 'T00:00:00').getTime() - new Date(doc.docDate + 'T00:00:00').getTime()) / 86400000)))} /></div>
             </div>
           </div>
@@ -475,7 +475,7 @@ export function BuyEditor({ initial, vatRate, mode, docNo, returnTo, docNoPrevie
 
         {notFound ? (
           <div className="body" style={{ paddingBottom: 0 }}>
-            <div className="note" style={{ background: '#FCF1F1', borderColor: '#EEC4C4' }}>
+            <div className="note" style={{ background: 'var(--due-bg)', borderColor: 'var(--due-line)' }}>
               ยิงแล้วไม่พบบาร์โค้ด <b className="mono">{notFound}</b> ในทะเบียนสินค้า
               <div className="tag-row" style={{ marginTop: 8 }}>
                 <a className="btn" target="_blank" rel="noreferrer" href={`/stock/new?barcode=${encodeURIComponent(notFound)}`}>เพิ่มเป็นสินค้าใหม่ (เปิดแท็บใหม่)</a>

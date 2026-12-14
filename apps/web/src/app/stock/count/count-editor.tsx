@@ -212,7 +212,7 @@ export function CountEditor({ count, showValue }: { count: StockCount; showValue
                   const color = it.diff === null ? 'var(--ink-3)'
                     : !off ? 'var(--ok)' : it.diff < 0 ? 'var(--due)' : 'var(--warn)';
                   return (
-                    <tr key={it.id} style={off ? { background: '#FCF3E2' } : undefined}>
+                    <tr key={it.id} style={off ? { background: 'var(--pend-bg)' } : undefined}>
                       <td className="subtle" style={{ textAlign: 'center' }}>{i + 1}</td>
                       <td className="mono">{it.code}</td>
                       <td className="wrap">{it.name}</td>

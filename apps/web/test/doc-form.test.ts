@@ -71,7 +71,8 @@ describe('แผงยืนยันบันทึก "ตรวจสอบ�
   it('แผงอยู่ชั้นลิ้นชัก มีฉากหลังกดปิด และสีปุ่มตามที่ขอ (เขียว/อำพัน)', () => {
     expect(css).toMatch(/\.confirm \{[^}]*z-index: var\(--z-drawer\)/);
     expect(confirm).toContain('className="scrim"');
-    expect(css).toMatch(/\.btn\.ok \{[^}]*background: var\(--ok\)/);
+    /* --ok-fill = --ok ในธีมสว่าง · ธีมมืดแยกสีพื้นปุ่มกับสีตัวหนังสือ (PLAN-dark-theme-2569-12-14.md) */
+    expect(css).toMatch(/\.btn\.ok \{[^}]*background: var\(--ok-fill\)/);
     expect(css).toMatch(/\.btn\.amber \{[^}]*background: var\(--accent\)/);
   });
 });
