@@ -5,7 +5,7 @@ import type { DocDetail, ShopInfo } from '@/lib/queries';
 import { baht, thDate } from '@/lib/format';
 import { PrintButton } from '@/app/income/[id]/print/print-button';
 import { BackFab } from './back-fab';
-import { pageBudget, rowLines, rowMm, splitPages } from '@/lib/doc-pages';
+import { pageBudget, rowLines, rowMm, splitPages, symLines } from '@/lib/doc-pages';
 import { COPY_LABELS, PRINT_TITLE } from '@/lib/doc-print';
 
 /**
@@ -32,8 +32,9 @@ export type PayQrView = { dataUri: string; amount: number; promptpayId: string }
 
    วัดแบบ "แผ่นตอนพิมพ์": ใส่คลาส paper-measure ที่ html ชั่วคราว (globals.css) ให้แผ่นกว้าง 210 มม. ขอบ 16/10/6 มม.
    เท่าตอนพิมพ์ วัดแล้วถอดคลาสออกในจังหวะเดียวกัน หน้าจอไม่กระพริบ
-   ทำเฉพาะจอ ≥ 768px — กฎตามความกว้างจอตั้งแต่ 768 ขึ้นไปตรงกับกระดาษ A4 (794px) จอแคบกว่านั้นผังต่างกัน
-   วัดไม่ได้ จึงใช้ค่าประเมินอย่างเดียว */
+   ทุกขนาดจอ (15 ธ.ค. 2569) — เดิมวัดเฉพาะจอ ≥ 768px เพราะจอแคบกว่านั้นกระดาษบีบตามจอ ผังต่างจากตอนพิมพ์
+   มือถือจึงได้แค่ค่าประเมิน ตอนนี้ paper-measure ใส่กฎผังของจอกว้างให้ด้วย (globals.css · กฎคู่ :where(html.paper-measure))
+   แผ่นที่วัดบนมือถือเท่าแผ่นตอนพิมพ์ */
 const SHEET_PX = (296.5 * 96) / 25.4;
 
 function overflowingSheet(count: number): number {
@@ -61,7 +62,6 @@ function useFitPages<T>(items: T[], estimate: T[][]): { pages: T[][]; fitted: bo
     let live = true;
     void (async () => {
       const { sizes, undo, seam } = fit;
-      if (!window.matchMedia('(min-width: 768px)').matches) { setFit({ ...fit, done: true }); return; }
       await document.fonts.ready;
       if (!live) return;
       /* แผ่นของต้นฉบับชุดเดียวพอ — สำเนาเนื้อหาเดียวกัน */
@@ -123,6 +123,7 @@ export function DocSheets({ doc, shop, brand, payQr }: {
   const banks = shop.bankAccounts ?? [];
   const bank = banks.find((b) => b.no && doc.payments.some((p) => (p.ref ?? '').includes(b.no))) ?? banks[0];
   const showBank = (kind === 'RC' || kind === 'BN' || kind === 'IVT' || kind === 'IV') && !!bank;
+  const sym = { complaints: symLines(doc.complaints), findings: symLines(doc.findings) };
 
   /* แบ่งหน้าตามความสูงของรายการ (lib/doc-pages.ts) — ที่ว่างต่อหน้าวัดจากหน้าพิมพ์จริง
      แล้วหักส่วนของใบนี้ที่ยาวกว่าใบที่วัด (ที่อยู่ ชื่อ อาการ) และส่วนท้าย (ยอดรวม · หมายเหตุ · แถบบัญชีหรือคิวอาร์) */
@@ -249,20 +250,18 @@ export function DocSheets({ doc, shop, brand, payQr }: {
 
                 {/* อาการที่แจ้งกับที่ตรวจพบวางคู่กัน (10 ธ.ค. 2569) — เดิมซ้อนกันสองกล่อง กินที่ราว 50 มม.
                     ใบเสนอราคาจึงเหลือที่ให้รายการแค่ 8 บรรทัดและยังล้นแผ่นบางใบ · คู่กันคืนที่ให้ตารางราว 25 มม. */}
-                {kind === 'QT' ? (
+                {/* แสดงเฉพาะข้อที่มีข้อมูล (15 ธ.ค. 2569 · ทีมแจ้ง: กล่องกินสามบรรทัดแม้ไม่ได้กรอก)
+                    กล่องหนึ่งว่างอีกกล่องมี → กล่องว่างขึ้น "-" · ว่างทั้งคู่ → ไม่มีกรอบอาการ ที่คืนให้ตาราง */}
+                {kind === 'QT' && (sym.complaints.length || sym.findings.length) ? (
                   <div className="qt-sym">
-                    <div className="box">
-                      <h4>อาการที่แจ้ง</h4>
-                      {[0, 1, 2].map((i) => (
-                        <div className="kv" key={i}><b>{i + 1}.</b><span>{doc.complaints[i] || ' '}</span></div>
-                      ))}
-                    </div>
-                    <div className="box">
-                      <h4>อาการที่ตรวจพบ</h4>
-                      {[0, 1, 2].map((i) => (
-                        <div className="kv" key={i}><b>{i + 1}.</b><span>{doc.findings[i] || ' '}</span></div>
-                      ))}
-                    </div>
+                    {([['อาการที่แจ้ง', sym.complaints], ['อาการที่ตรวจพบ', sym.findings]] as const).map(([t, xs]) => (
+                      <div className="box" key={t}>
+                        <h4>{t}</h4>
+                        {xs.length
+                          ? xs.map((x, i) => <div className="kv" key={i}><b>{i + 1}.</b><span>{x}</span></div>)
+                          : <div className="kv"><span>-</span></div>}
+                      </div>
+                    ))}
                   </div>
                 ) : null}
               </>

@@ -53,6 +53,10 @@ async function setItems(docId: string, n: number, mixed: boolean): Promise<void>
   });
 }
 
+async function setSym(docId: string, complaints: string[], findings: string[]): Promise<void> {
+  await db((c) => c.query(`update documents set complaints = $2, findings = $3 where id = $1`, [docId, complaints, findings]));
+}
+
 /** ความสูงของทุกแผ่น (มม.) · รายการต่อแผ่น · จำนวนหน้า PDF ที่ออกจากเครื่องพิมพ์จริง */
 async function printed(page: Page, docId: string) {
   await page.goto(`/income/${docId}/print`);
@@ -78,8 +82,15 @@ test.describe.serial('ใบเสนอราคาเต็มแผ่น A4'
           and length(d.party_addr_text) <= 80 and length(array_to_string(d.complaints || d.findings, '')) <= 80
           and coalesce(d.vehicle->>'other', '') = ''
         order by d.doc_no limit 1`)).then((r) => r.rows[0]?.id ?? '');
+    if (docId) sym0 = await db((c) => c.query(`select complaints, findings from documents where id = $1`, [docId]))
+      .then((r) => [r.rows[0].complaints ?? [], r.rows[0].findings ?? []]);
   });
-  test.afterAll(async () => { if (docId) await setItems(docId, 1, false); });
+  let sym0: [string[], string[]] | null = null;
+  test.afterAll(async () => {
+    if (!docId) return;
+    await setItems(docId, 1, false);
+    if (sym0) await setSym(docId, ...sym0);
+  });
 
   test('รายการเดียว: แผ่นสูงเท่า A4 พอดี ตารางมีแถวเดียว ไม่มีบรรทัดว่าง · ยอดสรุป + ช่องเซ็นต่อใต้ตาราง · 2 หน้า', async ({ page }) => {
     test.skip(!docId, 'ไม่มีใบเสนอราคาในฐานทดสอบ');
@@ -205,6 +216,48 @@ test.describe.serial('ใบเสนอราคาเต็มแผ่น A4'
       });
       expect(parts.map((p) => p.totals), 'ยอดรวมเฉพาะหน้าสุดท้ายของแต่ละชุด')
         .toEqual([...half.map((_, i) => (i === half.length - 1 ? 1 : 0)), ...half.map((_, i) => (i === half.length - 1 ? 1 : 0))]);
+    });
+  }
+  /* กรอบอาการแสดงเฉพาะข้อที่กรอก (15 ธ.ค. 2569 · ทีมแจ้ง: กล่องกินสามบรรทัดแม้ไม่ได้กรอก) */
+  test('กรอบอาการ: ข้อที่ไม่ได้กรอกไม่กินบรรทัด · ไม่มีอาการเลยไม่มีกรอบ ได้ที่ให้รายการเพิ่ม', async ({ page }) => {
+    test.skip(!docId, 'ไม่มีใบเสนอราคาในฐานทดสอบ');
+    await setItems(docId, 20, false);
+    const firstSheet = async () => (await printed(page, docId)).sheets[0].items;
+
+    await setSym(docId, ['เสียงดังตอนสตาร์ท', 'แอร์ไม่เย็น', 'เบรกสั่น'], ['สายพานแตก', 'ข้อต่อรั่ว', 'จานเบรกคด']);
+    const full = await firstSheet();
+
+    await setSym(docId, ['', 'แอร์ไม่เย็น', ''], []);
+    const one = await firstSheet();
+    const boxes = await page.locator('.paper').first().locator('.qt-sym .box').evaluateAll((els) =>
+      els.map((el) => [...el.querySelectorAll('.kv')].map((k) => k.textContent!.trim())));
+    expect(boxes, 'ข้อที่กรอกเรียงเลขใหม่ · กล่องที่ว่างขึ้น "-" บรรทัดเดียว').toEqual([['1.แอร์ไม่เย็น'], ['-']]);
+
+    await setSym(docId, ['', ''], ['  ']);
+    const none = await firstSheet();
+    await expect(page.locator('.paper .qt-sym'), 'ไม่มีอาการ → ไม่มีกรอบอาการ').toHaveCount(0);
+
+    expect(one, 'อาการข้อเดียว หน้าแรกได้รายการมากกว่าตอนกรอกครบ').toBeGreaterThan(full);
+    expect(none - full, 'ไม่มีอาการ หน้าแรกได้เพิ่มอย่างน้อยสามรายการ (กรอบสูง 26.5 มม.)').toBeGreaterThanOrEqual(3);
+  });
+
+  /* วัดบนมือถือ (15 ธ.ค. 2569) — เดิมวัดเฉพาะจอ ≥ 768px มือถือใช้ค่าประเมินอย่างเดียว แบ่งหน้าต่างจากคอม
+     ตอนนี้มือถือต้องแบ่งหน้าเหมือนคอมทุกใบ และพิมพ์/บันทึก PDF จากมือถือแล้วแผ่นไม่ล้น */
+  for (const [n, mixed] of [[9, false], [13, false], [30, true]] as const) {
+    test(`มือถือแบ่งหน้าเหมือนคอม: ${n} รายการ${mixed ? ' ชื่อ/รหัสยาวปนกัน' : ''} · พิมพ์จากมือถือหน้า PDF เท่าจำนวนแผ่น`, async ({ page, browser }) => {
+      test.skip(!docId, 'ไม่มีใบเสนอราคาในฐานทดสอบ');
+      await setItems(docId, n, mixed);
+      await setSym(docId, ['พวงมาลัยสั่นตอนความเร็วสูง'], ['กรองอากาศอุดตัน']);
+      const pc = await printed(page, docId);
+      const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 1 });
+      await ctx.addCookies([{ name: 'dgl_session', value: token, url: 'http://localhost:3100' }]);
+      try {
+        const phone = await ctx.newPage();
+        const m = await printed(phone, docId);
+        expect(m.sheets.map((s) => s.items), 'รายการต่อแผ่นเท่าบนคอม').toEqual(pc.sheets.map((s) => s.items));
+        for (const s of m.sheets) expect(s.mm).toBe(296.5);
+        expect(m.pages, 'แต่ละแผ่นออกมาหนึ่งหน้าพอดี').toBe(m.sheets.length);
+      } finally { await ctx.close(); }
     });
   }
 });
