@@ -79,6 +79,9 @@ describe('กฎคู่สำหรับวัดแผ่นบนมือ�
   });
 
   it('แผ่นที่วัดกว้าง A4 แม้จอแคบ (กฎฐานจอแคบตั้ง max-width: 100%)', () => {
-    expect(code).toMatch(/html\.paper-measure \.printview \.paper\.doc2 \{[^}]*max-width: none/);
+    /* เอกสารขาย/ซื้อ (.doc2) และใบวางบิล (.bn2 · 15 ธ.ค. 2569 วัดแผ่นจริงด้วย) ใช้กฎเดียวกัน */
+    for (const sheet of ['doc2', 'bn2']) {
+      expect(code).toMatch(new RegExp(`html\\.paper-measure \\.printview \\.paper\\.${sheet}[^{]*\\{[^}]*max-width: none[^}]*min-height: 296\\.5mm`));
+    }
   });
 });
