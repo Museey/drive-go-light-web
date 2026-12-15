@@ -18,7 +18,7 @@ import { COPY_LABELS, PRINT_TITLE } from '@/lib/doc-print';
  * ยอดสุทธิ และจำนวนเงินตัวอักษรเหมือนหน้าพิมพ์เดิม · ดู docs/ui-layout-spec.md §13
  * ยกเว้นใบเสร็จ: ต่อท้ายยอดรวมด้วย หัก ณ ที่จ่าย (ถ้ามี) · ชำระแล้ว · คงค้างชำระ (ผู้ใช้ขอเพิ่ม 17 ก.ย. 2569)
  *
- * แบ่งหน้า A4 ด้วย lib/doc-pages.ts — ช่องลายเซ็นทุกหน้า ยอดรวมอยู่หน้าสุดท้าย · ทุกแผ่นสูงเท่า A4 พอดี ตารางมีแค่แถวที่มีข้อมูล ที่ว่างที่เหลือเป็น .pgap
+ * แบ่งหน้า A4 ด้วย lib/doc-pages.ts — ช่องลายเซ็นทุกหน้า ยอดรวมอยู่หน้าสุดท้าย · ทุกแผ่นสูงเท่า A4 พอดี ตารางยืดถึงท่อนล่าง (แถว tr.fill) ท่อนล่างติดท้ายกระดาษ
  */
 export type Brand = { logoUrl: string; ownerName: string; signatureUrl: string; warrantyText: string };
 
@@ -291,15 +291,17 @@ export function DocSheets({ doc, shop, brand, payQr }: {
                     <td style={{ textAlign: 'right' }}>{baht(it.lineTotal)}</td>
                   </tr>
                 ))}
+                {/* แถวยืดท้ายตาราง (15 ธ.ค. 2569 · ผู้ใช้เลือกแบบทีม) — กินที่ที่เหลือของแผ่น เส้นคอลัมน์ลากถึงท่อนล่าง
+                    ท่อนล่าง (ช่องเซ็น หรือยอดสรุป + ช่องเซ็น) จึงติดท้ายกระดาษ ไม่มีช่องขาวคั่น · globals.css tr.fill */}
+                <tr className="fill" aria-hidden="true">
+                  {Array.from({ length: hasDisc ? 7 : 6 }, (_, j) => <td key={j} />)}
+                </tr>
               </tbody>
             </table>
 
-            {/* ตารางสูงเท่าแถวที่มีข้อมูล ไม่มีบรรทัดว่าง (14 ธ.ค. 2569 · ผู้ใช้เลือกแบบ B จากตัวอย่าง)
-                หน้าที่มีต่อ: ที่ว่าง (.pgap) ดันช่องเซ็นลงท้ายกระดาษ เหมือนใบกำกับภาษีตัวอย่างของผู้ใช้
-                หน้าสุดท้าย: ยอดสรุป + ช่องเซ็นต่อใต้ตารางทันที ที่ว่างไปอยู่เหนือท้ายกระดาษ */}
+            {/* หน้าที่มีต่อ: ช่องเซ็นท้ายกระดาษ · หน้าสุดท้าย: ยอดสรุป + ช่องเซ็นท้ายกระดาษ (ตารางยืดลงมาชน) */}
             {pi < N - 1 ? (
               <>
-                <div className="pgap" aria-hidden="true" />
                 {signs}
                 <div className="brandfoot"><span>DriveGoLight! · {shop.name}</span><span>{doc.docNo} · ต่อหน้าถัดไป</span></div>
               </>
@@ -378,7 +380,6 @@ export function DocSheets({ doc, shop, brand, payQr }: {
                     <b>ชำระเงินโอนเข้าบัญชี:</b> ธนาคาร {bank!.bank} · เลขที่บัญชี <b className="mono">{bank!.no}</b> · ชื่อบัญชี {bank!.name}
                   </div>
                 ) : null}
-                <div className="pgap" aria-hidden="true" />
                 <div className="brandfoot"><span>DriveGoLight! · {shop.name}</span><span>{doc.docNo}</span></div>
               </>
             )}

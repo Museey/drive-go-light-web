@@ -5,8 +5,8 @@ import { makeSession } from './session';
 /**
  * เอกสาร A4 เต็มแผ่นพอดี (10 ธ.ค. 2569 · อู่แจ้งว่าหน้าหนึ่งพิมพ์ได้แค่ 8 บรรทัด)
  *
- * - ทุกแผ่นสูงเท่า A4 พอดี · ตารางมีแค่แถวที่มีข้อมูล ไม่มีบรรทัดว่าง (14 ธ.ค. 2569 · ผู้ใช้เลือกแบบ B)
- *   หน้าที่มีต่อ ช่องเซ็นอยู่ท้ายกระดาษ · หน้าสุดท้าย ยอดสรุป + ช่องเซ็นต่อใต้ตาราง
+ * - ทุกแผ่นสูงเท่า A4 พอดี · ตารางยืดถึงท่อนล่างด้วยแถว tr.fill แถวเดียว (15 ธ.ค. 2569 · ผู้ใช้เลือกแบบทีม)
+ *   ท่อนล่างติดท้ายกระดาษทุกหน้า: หน้าที่มีต่อ ช่องเซ็น · หน้าสุดท้าย ยอดสรุป + ช่องเซ็น
  * - แบ่งหน้าตามความสูงของรายการ (lib/doc-pages.ts) — รายการชื่อยาว/รหัสยาวไม่ทำให้แผ่นล้นเป็นหน้าเกิน
  * - ใบเสนอราคาหน้าเดียวได้มากกว่า 8 รายการ · หน้าแรกของใบหลายหน้าไม่ได้ตัดที่ 8 อีกแล้ว
  *
@@ -65,7 +65,7 @@ async function printed(page: Page, docId: string) {
   await page.emulateMedia({ media: 'print' });
   const sheets = await page.locator('.paper').evaluateAll((els) => els.map((el) => ({
     mm: Math.round(el.getBoundingClientRect().height * 25.4 / 96 * 10) / 10,
-    items: el.querySelectorAll('table.doc tbody tr').length,
+    items: el.querySelectorAll('table.doc tbody tr:not(.fill)').length,
   })));
   const pdf = await page.pdf({ format: 'A4', preferCSSPageSize: true });
   const pages = (pdf.toString('latin1').match(/\/Type\s*\/Page[^s]/g) ?? []).length;
@@ -92,7 +92,7 @@ test.describe.serial('ใบเสนอราคาเต็มแผ่น A4'
     if (sym0) await setSym(docId, ...sym0);
   });
 
-  test('รายการเดียว: แผ่นสูงเท่า A4 พอดี ตารางมีแถวเดียว ไม่มีบรรทัดว่าง · ยอดสรุป + ช่องเซ็นต่อใต้ตาราง · 2 หน้า', async ({ page }) => {
+  test('รายการเดียว: แผ่นสูงเท่า A4 พอดี ตารางยืดถึงยอดสรุป · ยอดสรุป + ช่องเซ็นติดท้ายกระดาษ · 2 หน้า', async ({ page }) => {
     test.skip(!docId, 'ไม่มีใบเสนอราคาในฐานทดสอบ');
     await setItems(docId, 1, false);
     const r = await printed(page, docId);
@@ -102,16 +102,20 @@ test.describe.serial('ใบเสนอราคาเต็มแผ่น A4'
       const mm = (px: number) => px * 25.4 / 96;
       const box = (q: string) => el.querySelector(q)!.getBoundingClientRect();
       return {
-        rows: el.querySelectorAll('table.doc tbody tr').length,
+        rows: el.querySelectorAll('table.doc tbody tr:not(.fill)').length,
+        fills: el.querySelectorAll('table.doc tr.fill').length,
         tableToTotals: mm(box('.tail2').top - box('table.doc').bottom),
         totalsToSign: mm(box('.sign').top - box('.tail2').bottom),
-        gap: mm(box('.pgap').height),
+        signToFoot: mm(box('.brandfoot').top - box('.sign').bottom),
+        fill: mm(box('table.doc tr.fill').height),
       };
     });
-    expect(g.rows, 'ตารางมีแค่แถวที่มีข้อมูล').toBe(1);
-    expect(g.tableToTotals, 'ยอดสรุปต่อใต้ตาราง').toBeLessThan(5);
+    expect(g.rows, 'รายการเดียว').toBe(1);
+    expect(g.fills, 'แถวยืดแถวเดียว ไม่ใช่บรรทัดว่างหลายบรรทัด').toBe(1);
+    expect(g.fill, 'ที่ว่างที่เหลืออยู่ในตาราง').toBeGreaterThan(50);
+    expect(g.tableToTotals, 'ตารางยืดลงมาชนยอดสรุป').toBeLessThan(5);
     expect(g.totalsToSign, 'ช่องเซ็นต่อใต้ยอดสรุป').toBeLessThan(10);
-    expect(g.gap, 'ที่ว่างที่เหลือไปอยู่เหนือท้ายกระดาษ').toBeGreaterThan(50);
+    expect(g.signToFoot, 'ยอดสรุป + ช่องเซ็นติดท้ายกระดาษ').toBeLessThan(5);
   });
 
   test('9 รายการบรรทัดเดียวยังจบในหน้าเดียว (เดิมตัดที่ 8)', async ({ page }) => {
@@ -189,12 +193,12 @@ test.describe.serial('ใบเสนอราคาเต็มแผ่น A4'
       for (const s of r.sheets) expect(s.mm).toBe(296.5);
       const half = r.sheets.slice(0, r.sheets.length / 2);
       expect(half.reduce((a, s) => a + s.items, 0)).toBe(n);
-      /* หน้าแรกใส่จนเต็ม: ที่ว่างเหนือช่องเซ็น (.pgap) ไม่พอให้รายการแรกของหน้าถัดไป (เดิมตรวจ "เกิน 8 รายการ" —
+      /* หน้าแรกใส่จนเต็ม: แถวยืดท้ายตาราง (tr.fill) เตี้ยกว่ารายการแรกของหน้าถัดไป (เดิมตรวจ "เกิน 8 รายการ" —
          ตั้งแต่มีช่องเซ็นทุกหน้า รายการชื่อสองบรรทัดหน้าแรกได้ 8 พอดี ตัวเลขตายตัวจึงไม่ได้บอกว่าแบ่งหน้าถูก)
          ยกเว้นหน้าถัดไปเป็นหน้าสุดท้ายที่เหลือรายการเดียว — รายการนั้นต้องอยู่กับยอดรวม */
       if (half.length > 1 && half[1].items > 1) {
         const [gap, next] = await page.locator('.paper').evaluateAll((els) => [
-          els[0].querySelector('.pgap')!.getBoundingClientRect().height,
+          els[0].querySelector('table.doc tr.fill')!.getBoundingClientRect().height,
           els[1].querySelector('table.doc tbody tr')!.getBoundingClientRect().height,
         ]);
         expect(gap, 'หน้าแรกใส่รายการจนเต็ม').toBeLessThan(next);
@@ -212,7 +216,7 @@ test.describe.serial('ใบเสนอราคาเต็มแผ่น A4'
       }));
       expect(parts.map((p) => p.sign), 'ช่องเซ็นทุกแผ่น').toEqual(parts.map(() => 1));
       parts.forEach((p) => {
-        if (p.totals === 0) expect(p.signToFoot, 'หน้าที่มีต่อ: ช่องเซ็นอยู่ท้ายกระดาษ').toBeLessThan(5);
+        expect(p.signToFoot, 'ช่องเซ็นอยู่ท้ายกระดาษทุกหน้า (หน้าสุดท้ายด้วย)').toBeLessThan(5);
       });
       expect(parts.map((p) => p.totals), 'ยอดรวมเฉพาะหน้าสุดท้ายของแต่ละชุด')
         .toEqual([...half.map((_, i) => (i === half.length - 1 ? 1 : 0)), ...half.map((_, i) => (i === half.length - 1 ? 1 : 0))]);

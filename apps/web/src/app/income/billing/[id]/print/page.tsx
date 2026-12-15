@@ -28,8 +28,8 @@ export default async function BillnotePrintPage({ params }: { params: Promise<{ 
   const { note, docs } = data;
   /* แบ่งหน้า A4 ตามความสูงจริง (lib/billnote-pages.ts) · ช่องเซ็นทุกหน้า ยอดรวมหน้าสุดท้าย
      เดิมตายตัว 14/28 ใบซึ่งล้นกระดาษ — ดูหมายเหตุในไฟล์นั้น
-     ตารางมีแค่แถวที่มีข้อมูล ไม่มีบรรทัดว่าง (14 ธ.ค. 2569 · ผู้ใช้เลือกแบบ B เหมือนเอกสารขาย/ซื้อ):
-     หน้าที่มีต่อ ช่องเซ็นอยู่ท้ายกระดาษ · หน้าสุดท้าย ยอดรวม + ช่องเซ็นต่อใต้ตาราง (.pgap ใน globals.css) */
+     ตารางยืดถึงท่อนล่างด้วยแถว tr.fill แถวเดียว (15 ธ.ค. 2569 · ผู้ใช้เลือกแบบทีม เหมือนเอกสารขาย/ซื้อ):
+     ท่อนล่างติดท้ายกระดาษทุกหน้า — หน้าที่มีต่อ ช่องเซ็น · หน้าสุดท้าย ยอดรวม + ช่องเซ็น (globals.css) */
   const caps = billCaps({ addr: note.partyAddrText ?? '', note: note.note ?? '' });
   const pages = splitBill(docs, caps);
   let runningIndex = 0;
@@ -128,6 +128,9 @@ export default async function BillnotePrintPage({ params }: { params: Promise<{ 
                   <td style={{ textAlign: 'right' }}>{baht(d.outstanding)}</td>
                 </tr>
               ))}
+              <tr className="fill" aria-hidden="true">
+                {Array.from({ length: 6 }, (_, j) => <td key={j} />)}
+              </tr>
             </tbody>
             {pi === pages.length - 1 ? (
             <tfoot>
@@ -168,13 +171,11 @@ export default async function BillnotePrintPage({ params }: { params: Promise<{ 
 
           {signs}
 
-          <div className="pgap" aria-hidden="true" />
           <div className="brandfoot">
             <span>จัดทำด้วยโปรแกรม DriveGoLight!</span>
             <span>www.drivebizbegin.com</span>
           </div>
           </>) : (<>
-            <div className="pgap" aria-hidden="true" />
             {signs}
             <div style={{ fontSize: '0.875rem', marginTop: 10, color: '#555', textAlign: 'right' }}>ต่อหน้าถัดไป → (หน้า {pi + 1}/{pages.length})</div>
           </>)}
