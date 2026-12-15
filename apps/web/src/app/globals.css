@@ -638,14 +638,18 @@ table.doc th { border: 1px solid #000; padding: .25rem .375rem; background: #EDE
 table.doc td { border: 1px solid #000; padding: .1875rem .375rem; }
 table.doc td.blank { height: 1.375rem; }
 
-/* ---- เอกสาร A4 (doc-paper.tsx · ใบวางบิล): แผ่นเป็นคอลัมน์ flex สูงเท่า A4 ----
-   14 ธ.ค. 2569 · ผู้ใช้ไม่อยากให้ตารางมีบรรทัดว่างต่อท้าย (เลือกแบบ B จากตัวอย่าง) — ตารางสูงเท่าแถวที่มีข้อมูล
-   ที่ว่างที่เหลือของแผ่นเป็น .pgap ซึ่งยืดเต็ม: หน้าที่มีต่ออยู่เหนือช่องเซ็น (ช่องเซ็นท้ายกระดาษ)
-   หน้าสุดท้ายอยู่เหนือท้ายกระดาษ (ยอดสรุป + ช่องเซ็นต่อใต้ตาราง)
-   เดิม (10 ธ.ค.) ตารางยืดเต็มแผ่นแล้ววาดบรรทัดว่างด้วยแถว tr.fill */
+/* ---- เอกสาร A4 (doc-sheets.tsx · ใบวางบิล): แผ่นเป็นคอลัมน์ flex สูงเท่า A4 ----
+   15 ธ.ค. 2569 · ผู้ใช้เลือกแบบทีมจากภาพเทียบ (เดิมแบบ B 14 ธ.ค.: ตารางสูงเท่าแถวที่มีข้อมูล ที่ว่างอยู่นอกตาราง)
+   ตารางยืดกินที่ที่เหลือของแผ่น แถว tr.fill ท้ายตารางแถวเดียวยืดตาม — เส้นคอลัมน์ลากถึงท่อนล่าง ไม่มีเส้นแนวนอน
+   (ไม่ใช่บรรทัดว่างหลายบรรทัดแบบ 10 ธ.ค.) · ท่อนล่างติดท้ายกระดาษทุกหน้า:
+   หน้าที่มีต่อ ช่องเซ็น · หน้าสุดท้าย ยอดสรุป + ช่องเซ็น · ไม่มีช่องขาวระหว่างตารางกับลายเซ็น
+   tr.fill สูง 100% เบราว์เซอร์จึงยกความสูงที่ตารางยืดออกให้แถวนี้แถวเดียว แถวรายการสูงเท่าเนื้อหาเหมือนเดิม
+   จอแคบกว่า 768 แผ่นไม่ได้สูงเท่า A4 ตารางไม่ยืด แถวนี้สูงศูนย์ */
 .paper.doc2, .paper.bn2 { display: flex; flex-direction: column; }
 .paper.doc2 > *, .paper.bn2 > * { flex: none; }
-.paper.doc2 > .pgap, .paper.bn2 > .pgap { flex: 1 0 0; }
+.paper.doc2 > table.doc, .paper.bn2 > table.doc { flex: 1 0 auto; }
+table.doc tr.fill { height: 100%; }
+table.doc tr.fill td { padding: 0; border-top: 0; }
 /* ความกว้างช่องคงที่ (doc-paper.tsx: 46 · 96 · ที่เหลือ · 88 · 80 · [54] · 90 px) — เดิมเบราว์เซอร์แบ่งตามเนื้อหา
    ชื่อยาวแย่งที่จนช่องรหัสแคบลง รหัสอย่าง SHK-MON-REVO-4WD ตัดเป็นสี่บรรทัด แถวสูงเดาไม่ได้
    คงที่แล้ว lib/doc-pages.ts ประเมินความสูงแถวได้ แบ่งหน้าไม่ล้น · ใบชื่อสั้นได้ความกว้างเท่าเดิมทุกช่อง (วัดแล้ว)
@@ -654,14 +658,22 @@ table.doc td.blank { height: 1.375rem; }
   .paper.doc2 table.doc { table-layout: fixed; }
   .paper.doc2 table.doc td:nth-child(2), .paper.doc2 table.doc td:nth-child(3) { overflow-wrap: anywhere; }
 }
+:where(html.paper-measure) .paper.doc2 table.doc { table-layout: fixed; }
+:where(html.paper-measure) .paper.doc2 table.doc td:nth-child(2), :where(html.paper-measure) .paper.doc2 table.doc td:nth-child(3) { overflow-wrap: anywhere; }
 /* วัดแผ่นแบบตอนพิมพ์บนจอ (doc-sheets.tsx · useFitPages) — ใส่ที่ html ชั่วขณะตอนวัด แล้วถอดออกทันที
    ค่าเท่ากฎ @media print ด้านล่าง: กว้าง A4 · ขอบ 16/10/6 มม. · สูงอย่างน้อย 296.5 มม. · ระยะเหนือลายเซ็น/แถบท้าย */
-html.paper-measure .printview .paper.doc2 { width: 210mm; min-height: 296.5mm; padding: 16mm 10mm 6mm; border: 0; box-sizing: border-box; }
+html.paper-measure .printview .paper.doc2 { width: 210mm; max-width: none; min-height: 296.5mm; padding: 16mm 10mm 6mm; border: 0; box-sizing: border-box; }
 html.paper-measure .printview .paper.doc2 .sign { margin-top: .5rem; }
 html.paper-measure .printview .paper.doc2 .brandfoot { margin-top: .3125rem; }
+/* วัดบนมือถือด้วย (15 ธ.ค. 2569) — จอแคบกว่า 768 กระดาษบีบตามจอ (หัวเอกสาร กรอบลูกค้า ลายเซ็น ลงบรรทัดใหม่)
+   ผังจึงไม่ใช่ผังตอนพิมพ์ ระหว่างวัดให้ใช้กฎของจอ ≥ 768/ตอนพิมพ์ชุดเดียวกันทุกข้อ แผ่นที่วัดได้จึงเท่ากระดาษจริงทุกขนาดจอ
+   กฎคู่ (:where(html.paper-measure) …) วางต่อท้ายบล็อก @media ของมันทุกบล็อก — :where ไม่เพิ่มความเจาะจง
+   ลำดับและความเจาะจงจึงเท่ากฎต้นทาง ใครทับใครเหมือนบนจอกว้างทุกข้อ
+   **แก้กฎ .paper ในบล็อก @media … (min-width: 768px) ต้องแก้กฎคู่ด้วย** (test/paper-measure-css.test.ts ตรวจให้) */
 /* ใบเสนอราคา: อาการที่แจ้ง/ตรวจพบ — จอแคบซ้อนกัน · แท็บเล็ตขึ้นไปและตอนพิมพ์ (A4 กว้าง 794px) วางคู่กัน */
 .paper .qt-sym { display: grid; grid-template-columns: minmax(0, 1fr); gap: 0 .5rem; }
 @media print, (min-width: 768px) { .paper .qt-sym { grid-template-columns: 1fr 1fr; } }
+:where(html.paper-measure) .paper .qt-sym { grid-template-columns: 1fr 1fr; }
 
 .sign { display: flex; gap: 1.625rem; margin-top: .75rem; }
 .sign div { flex: 1; text-align: center; font-size: .875rem; }
@@ -1554,6 +1566,7 @@ table.hist.fit.cust td, table.hist.fit.cust th { vertical-align: middle; }
 .paper .box.party2 .kv b { min-width: 0; margin-right: 2px; white-space: nowrap; }
 .paper .box.party2 .kv span { margin-right: .625rem; }
 @media print, (min-width: 768px) { .paper .box.party2 { grid-template-columns: 1fr 1fr; } }
+:where(html.paper-measure) .paper .box.party2 { grid-template-columns: 1fr 1fr; }
 
 /* ---------- ลูกค้าบนเอกสาร: ที่อยู่ | โทร (ที่อยู่กว้าง 2 เท่า) ---------- */
 .row-fields.addr-tel { grid-template-columns: minmax(0, 1fr); }
@@ -1680,6 +1693,13 @@ table.hist.fit.cust td, table.hist.fit.cust th { vertical-align: middle; }
   .paper.intake.doc2 .ihead .date { text-align: right; white-space: nowrap; }
   .paper.intake.doc2 .itop { grid-template-columns: 1fr 22.5rem; }
 }
+:where(html.paper-measure) .paper.doc2 .doc-head { flex-wrap: nowrap; }
+:where(html.paper-measure) .paper.doc2 .doc-meta { min-width: 14.25rem; }
+:where(html.paper-measure) .paper.doc2 .tail2, :where(html.paper-measure) .paper.doc2 .sumrow, :where(html.paper-measure) .paper.doc2 .sign { flex-wrap: nowrap; }
+:where(html.paper-measure) .paper.intake.doc2 .icols { grid-template-columns: 1fr 1fr; }
+:where(html.paper-measure) .paper.intake.doc2 .ihead { grid-template-columns: 1fr auto 1fr; }
+:where(html.paper-measure) .paper.intake.doc2 .ihead .date { text-align: right; white-space: nowrap; }
+:where(html.paper-measure) .paper.intake.doc2 .itop { grid-template-columns: 1fr 22.5rem; }
 @media print {
   /* กระดาษฟอร์มเปล่าสูง 297mm พอดี — ช่องว่างบนของ .wrap 14px ดันท้ายกระดาษไปหน้า 2 (ต้นแบบตั้ง .wrap padding 0 ตอนพิมพ์) */
   .wrap:has(.blank-forms) { padding: 0 !important; }
@@ -2023,6 +2043,12 @@ a.mstat:active { background: #F7FAF9; }
   .paper .sign { flex-wrap: nowrap; row-gap: 0; }
   .paper .sign > div { flex: 1; }
 }
+:where(html.paper-measure) .paper .doc-head { flex-wrap: nowrap; }
+:where(html.paper-measure) .paper .doc-meta { min-width: 14.25rem; }
+:where(html.paper-measure) .paper .kv b,
+:where(html.paper-measure) .paper.doc2 .box.party2 .kv b, :where(html.paper-measure) .paper.doc2 .box.veh3 .kv b { white-space: nowrap; }
+:where(html.paper-measure) .paper .sign { flex-wrap: nowrap; row-gap: 0; }
+:where(html.paper-measure) .paper .sign > div { flex: 1; }
 
 /* =====================================================================
    หน้าลูกค้า/ผู้ขายบนจอแคบแบบเรียบ (16 ก.ย. 2569 · ผู้ใช้ส่งภาพต้นแบบ)

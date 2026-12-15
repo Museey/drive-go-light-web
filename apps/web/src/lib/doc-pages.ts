@@ -10,7 +10,7 @@
  * ตอนนี้คิดเป็น **ความสูง (มม.)** — ประเมินว่าแต่ละรายการกินกี่บรรทัดจากความยาวชื่อและรหัส
  * แล้วใส่จนเต็มที่ว่างของหน้า ที่ว่างวัดจากหน้าพิมพ์จริง (Chromium · A4 · ขอบ 16/10/6 มม. · ฟอนต์ของแอป)
  * ประเมินแบบเผื่อไว้: ประเมินเกิน = รายการลงหน้าถัดไปเร็วขึ้นนิดหน่อย ไม่มีอะไรล้น
- * ที่ว่างที่เหลือของทุกแผ่นเป็นกระดาษเปล่า (globals.css · .pgap) — ตารางมีแค่แถวที่มีข้อมูล (14 ธ.ค. 2569)
+ * ที่ว่างที่เหลือของทุกแผ่นอยู่ในตาราง: แถว tr.fill ยืดจนท่อนล่างติดท้ายกระดาษ (globals.css · แบบทีม 15 ธ.ค. 2569)
  *
  * หน้าแต่ละแบบจุไม่เท่ากัน
  *   one   หน้าเดียวจบ: หัวเอกสาร + กรอบลูกค้า/รถ(/อาการ) + ตาราง + ยอดรวม/ลายเซ็น
@@ -45,19 +45,33 @@ export const SIGN_MM = 21;
    ค่าในกรอบตัวอักษร 13.5px บรรทัดละ 4.9 มม. · ช่องซ้ายของกรอบลูกค้าและกรอบอาการแต่ละกล่องกว้างราว 330px */
 const KV_LINE_MM = 4.9;
 const HALF_PX = 330;
+/* กรอบอาการทั้งกรอบ (สามข้อ + หัวกล่อง + ระยะห่าง) วัดได้ 26.5 มม. ปัดลง — ใบที่ไม่มีอาการเลยไม่มีกรอบนี้
+   ข้อละ 5.1 มม. (คิดที่ KV_LINE_MM 4.9 ซึ่งน้อยกว่า = ประเมินที่ว่างเพิ่มน้อยกว่าจริงเล็กน้อย ไม่ล้น) */
+const SYM_BOX_MM = 26;
 const SEED_ADDR = '164 หมู่ 10 ถ.บางนา-ตราด แขวง/ต.บางมด เขต/อ.จอมทอง กรุงเทพมหานคร 10150';
 
 export type Head = { name: string; addr: string; vehicleOther: boolean; complaints: string[]; findings: string[] };
 
+/** ข้ออาการที่พิมพ์ — สามข้อแรกเฉพาะที่กรอก (doc-sheets.tsx ใช้ตัวเดียวกัน ตัวประเมินกับหน้าพิมพ์จึงนับตรงกัน) */
+export const symLines = (xs: readonly (string | null | undefined)[]): string[] =>
+  xs.slice(0, 3).map((x) => (x ?? '').trim()).filter(Boolean);
+
 export function headExtraMm(kind: string, d: Head): number {
   const kv = (t: string) => paraLines(t, HALF_PX, 13.5);
   let lines = Math.max(0, kv(d.addr) - kv(SEED_ADDR)) + Math.max(0, kv(`ชื่อ: ${d.name}`) - 1);
+  let sym = 0;
   if (kind === 'QT') {
-    const box = (xs: string[]) => [0, 1, 2].reduce((n, i) => n + kv(`1. ${xs[i] ?? ''}`), 0) - 3;
-    lines += Math.max(0, box(d.complaints), box(d.findings));
+    /* กรอบอาการแสดงเฉพาะข้อที่กรอก (15 ธ.ค. 2569) — ใบที่วัดมีครบสามข้อ จึงลดลงได้ (ค่าติดลบ = ที่ว่างเพิ่ม)
+       กล่องว่างขึ้น "-" หนึ่งบรรทัด · ว่างทั้งคู่ไม่มีกรอบ */
+    const a = symLines(d.complaints), f = symLines(d.findings);
+    if (!a.length && !f.length) sym = -SYM_BOX_MM;
+    else {
+      const box = (xs: string[]) => (xs.length ? xs.reduce((n, x) => n + kv(`1. ${x}`), 0) : 1);
+      lines += Math.max(box(a), box(f)) - 3;
+    }
   }
   const buy = kind === 'PO' || kind === 'EX';
-  return lines * KV_LINE_MM + (!buy && d.vehicleOther ? 5.3 : 0);
+  return lines * KV_LINE_MM + sym + (!buy && d.vehicleOther ? 5.3 : 0);
 }
 
 /* ส่วนท้ายใบ — วัดแล้ว: แถวยอดรวมแถวละ 6.2 มม. · กล่องหมายเหตุ 9.6 มม. + บรรทัดละ 5.1 มม. (ความกว้าง 406px)

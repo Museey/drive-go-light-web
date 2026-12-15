@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { FOOT_MM, SIGN_MM, pageBudget, rowLines, rowMm, splitPages, tailMm, type Tail } from '@/lib/doc-pages';
+import { FOOT_MM, SIGN_MM, pageBudget, rowLines, rowMm, splitPages, symLines, tailMm, type Head, type Tail } from '@/lib/doc-pages';
 
 /**
  * แบ่งหน้าเอกสาร A4 ตามความสูงของรายการ (10 ธ.ค. 2569 · อู่แจ้งว่าหน้าหนึ่งพิมพ์ได้แค่ 8 บรรทัด)
@@ -126,5 +126,36 @@ describe('ส่วนท้ายใบกินที่ของหน้า�
     expect(bank.one - qr.one).toBeCloseTo(FOOT_MM.qr - FOOT_MM.bank);
     expect(qr.first).toBe(bank.first);
     expect(qr.mid).toBe(bank.mid);
+  });
+});
+
+/* กรอบอาการแสดงเฉพาะข้อที่กรอก (15 ธ.ค. 2569 · ทีมแจ้ง: กล่องกินสามบรรทัดแม้ไม่ได้กรอก)
+   วัดจริง: ตารางขยับขึ้น 26.5 มม. เมื่อไม่มีอาการ · 10.2 มม. เมื่ออาการกล่องละข้อ (เทียบใบที่วัดซึ่งมีครบสามข้อ) */
+describe('กรอบอาการของใบเสนอราคา', () => {
+  const head = (complaints: string[], findings: string[]): Head =>
+    ({ name: 'นาย ก', addr: '', vehicleOther: false, complaints, findings });
+  const full = pageBudget('QT', plain, head(['ก', 'ข', 'ค'], ['ง', 'จ', 'ฉ']));
+
+  it('นับเฉพาะข้อที่กรอก (ช่องว่าง/เว้นวรรคไม่นับ) สูงสุดสามข้อ', () => {
+    expect(symLines(['', ' ', 'แอร์ไม่เย็น'])).toEqual(['แอร์ไม่เย็น']);
+    expect(symLines(['1', '2', '3', '4'])).toEqual(['1', '2', '3']);
+  });
+
+  it('ไม่มีอาการเลย → ได้ที่เพิ่มเกือบเท่าที่วัดจริง แต่ไม่เกิน (ไม่ล้น)', () => {
+    const none = pageBudget('QT', plain, head([], ['', '']));
+    expect(none.one - full.one).toBeGreaterThan(24);
+    expect(none.one - full.one).toBeLessThanOrEqual(26.5);
+    expect(none.first - full.first).toBeCloseTo(none.one - full.one);
+    expect(none.mid).toBe(full.mid);
+  });
+
+  it('อาการกล่องละข้อ → ได้ที่เพิ่มสองบรรทัด ไม่เกินที่วัดได้', () => {
+    const one = pageBudget('QT', plain, head(['เสียงดัง'], []));
+    expect(one.one - full.one).toBeGreaterThan(8);
+    expect(one.one - full.one).toBeLessThanOrEqual(10.2);
+  });
+
+  it('ใบชนิดอื่นไม่มีกรอบอาการ ไม่เปลี่ยน', () => {
+    expect(pageBudget('RC', plain, head([], []))).toEqual(pageBudget('RC', plain, head(['ก'], ['ข'])));
   });
 });
