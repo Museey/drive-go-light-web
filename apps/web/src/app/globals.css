@@ -662,7 +662,8 @@ table.doc tr.fill td { padding: 0; border-top: 0; }
 :where(html.paper-measure) .paper.doc2 table.doc td:nth-child(2), :where(html.paper-measure) .paper.doc2 table.doc td:nth-child(3) { overflow-wrap: anywhere; }
 /* วัดแผ่นแบบตอนพิมพ์บนจอ (doc-sheets.tsx · useFitPages) — ใส่ที่ html ชั่วขณะตอนวัด แล้วถอดออกทันที
    ค่าเท่ากฎ @media print ด้านล่าง: กว้าง A4 · ขอบ 16/10/6 มม. · สูงอย่างน้อย 296.5 มม. · ระยะเหนือลายเซ็น/แถบท้าย */
-html.paper-measure .printview .paper.doc2 { width: 210mm; max-width: none; min-height: 296.5mm; padding: 16mm 10mm 6mm; border: 0; box-sizing: border-box; }
+html.paper-measure .printview .paper.doc2,
+html.paper-measure .printview .paper.bn2 { width: 210mm; max-width: none; min-height: 296.5mm; padding: 16mm 10mm 6mm; border: 0; box-sizing: border-box; }
 html.paper-measure .printview .paper.doc2 .sign { margin-top: .5rem; }
 html.paper-measure .printview .paper.doc2 .brandfoot { margin-top: .3125rem; }
 /* วัดบนมือถือด้วย (15 ธ.ค. 2569) — จอแคบกว่า 768 กระดาษบีบตามจอ (หัวเอกสาร กรอบลูกค้า ลายเซ็น ลงบรรทัดใหม่)
@@ -740,6 +741,9 @@ html.paper-measure .printview .paper.doc2 .brandfoot { margin-top: .3125rem; }
   /* แผ่นเอกสารสูงเท่า A4 — ตาราง (ข้างบน) ยืดเติมบรรทัดว่างจนเต็ม · ต่ำกว่า 297 มม. ครึ่งมิลลิเมตร
      กันเศษปัดของเบราว์เซอร์ดันแผ่นล้นเป็นหน้าว่าง · ใช้ min-height ใบที่เนื้อหาเกินแผ่นจึงยังขึ้นหน้าต่อตามเดิม */
   .printview .paper.doc2 { min-height: 296.5mm; }
+  /* ใบวางบิลด้วย (15 ธ.ค. 2569) — เดิมได้ 297 มม. จากกฎจอ ≥ 1280px เท่านั้น ตอนพิมพ์จริงหน้ากระดาษกว้างราว 794px
+     แผ่นจึงสูงเท่าเนื้อหา ตารางไม่ยืด ช่องเซ็นลอยกลางกระดาษ (เทสต์เดิมวัดที่จอ 1280 จึงไม่เห็น) */
+  .printview .paper.bn2 { min-height: 296.5mm; width: 210mm; max-width: none; }
   /* แผ่นกว้าง A4 เสมอ — หน้ากระดาษที่แคบกว่า (ตั้ง "พอดีพื้นที่ที่พิมพ์ได้" · ขอบเครื่องพิมพ์) เบราว์เซอร์ย่อทั้งแผ่นลงตามสัดส่วน
      ผังและการแบ่งหน้าจึงเหมือน A4 เต็มแผ่นทุกครั้ง ความสูงก็ย่อตามจนพอดีพื้นที่ (วัดจาก PDF แล้ว) */
   .printview .paper.doc2 { width: 210mm; max-width: none; }

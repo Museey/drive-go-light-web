@@ -1,0 +1,163 @@
+'use client';
+
+import { bahttext } from '@drivegolight/core';
+import { BankLine } from '@/components/bank-line';
+import { useFitPages } from '@/components/fit-pages';
+import type { BillnoteRow, OpenInvoice } from '@/lib/billnotes';
+import { billCaps, splitBill } from '@/lib/billnote-pages';
+import { COPY_LABELS } from '@/lib/doc-print';
+import { baht, KIND_SHORT, thDate, thDateLong } from '@/lib/format';
+import type { ShopInfo } from '@/lib/queries';
+
+/** แผ่นใบวางบิล A4 (client component — วัดแผ่นจริงในเบราว์เซอร์ที่ใช้พิมพ์ ดู components/fit-pages.ts) */
+export function BillSheets({ note, docs, shop }: { note: BillnoteRow; docs: OpenInvoice[]; shop: ShopInfo }) {
+  /* แบ่งหน้า A4 ตามความสูงจริง (lib/billnote-pages.ts) · ช่องเซ็นทุกหน้า ยอดรวมหน้าสุดท้าย
+     เดิมตายตัว 14/28 ใบซึ่งล้นกระดาษ — ดูหมายเหตุในไฟล์นั้น
+     ตารางยืดถึงท่อนล่างด้วยแถว tr.fill แถวเดียว (15 ธ.ค. 2569 · ผู้ใช้เลือกแบบทีม เหมือนเอกสารขาย/ซื้อ):
+     ท่อนล่างติดท้ายกระดาษทุกหน้า — หน้าที่มีต่อ ช่องเซ็น · หน้าสุดท้าย ยอดรวม + ช่องเซ็น (globals.css) */
+  const caps = billCaps({ addr: note.partyAddrText ?? '', note: note.note ?? '' });
+  /* วัดแผ่นจริงแล้วปรับ (15 ธ.ค. 2569 · ผู้ใช้ขอ) — ตัวประเมินให้จุดเริ่ม แผ่นล้นเลื่อนใบลง ที่ว่างพอดึงใบขึ้น
+     แบบเดียวกับเอกสารขาย/ซื้อ (components/fit-pages.ts) */
+  const { pages, fitted } = useFitPages(docs, splitBill(docs, caps), '.paper.bn2');
+  let runningIndex = 0;
+
+  /* ช่องเซ็นทุกหน้า (14 ธ.ค. 2569 · ผู้ใช้กำหนด: ถ้ามากกว่า 1 หน้า ทุกหน้าเซ็นเฉย ๆ แต่หน้าสุดท้ายมีสรุป + เซ็น) */
+  const signs = (
+    <div className="sign">
+      <div>
+        <div className="line" />ผู้วางบิล
+        <br /><span style={{ fontSize: '0.875rem' }}>( {note.byWhom || '................................................'} )</span>
+      </div>
+      <div>
+        <div className="line" />ผู้รับวางบิล
+        <br /><span style={{ fontSize: '0.875rem' }}>( ................................................ )</span>
+      </div>
+    </div>
+  );
+
+
+  return (
+    <div className="printview" data-fit={fitted ? 'done' : 'pending'}>
+      {/* ต้นฉบับทั้งชุดก่อน แล้วสำเนาทั้งชุด (ผู้ใช้กำหนด 19 ก.ย. 2569) */}
+      {COPY_LABELS.flatMap((copy) => { runningIndex = 0; return pages.map((chunk, pi) => {
+      const start = runningIndex; runningIndex += chunk.length; return (
+      <div className="paper bn2" key={`${copy}-${pi}`}>
+        <div className="doc-head">
+          <div className="co">
+            <b>{shop.name}</b>
+            <div>{shop.addrText || ''}</div>
+            <div>
+              โทร. {shop.tel || '-'}{shop.tel2 ? ` / ${shop.tel2}` : ''}
+              {shop.taxId ? ` · เลขประจำตัวผู้เสียภาษี ${shop.taxId}` : ''}
+            </div>
+          </div>
+          <div className="doc-meta">
+            <h1>ใบวางบิล</h1>
+            <div style={{ fontSize: '0.875rem', letterSpacing: '.08em' }}>BILLING NOTE</div>
+            <div className="copy-tag">{copy}</div>
+            <table style={{ marginTop: 4 }}>
+              <tbody>
+                <tr><td>เลขที่</td><td style={{ textAlign: 'right' }}><b>{note.no}</b></td></tr>
+                <tr><td>วันที่วางบิล</td><td style={{ textAlign: 'right' }}>{thDateLong(note.billDate)}</td></tr>
+                {note.dueDate ? (
+                  <tr>
+                    <td>นัดรับเงิน</td>
+                    <td style={{ textAlign: 'right' }}><b>{thDateLong(note.dueDate)}</b></td>
+                  </tr>
+                ) : null}
+              </tbody>
+            </table>
+          </div>
+        </div>
+
+        <div className="box">
+          <h4>วางบิลถึง</h4>
+          <div className="kv"><b>ชื่อ:</b><span>{note.partyName || '-'}</span></div>
+          {note.partyAddrText ? (
+            <div className="kv"><b>ที่อยู่:</b><span>{note.partyAddrText}</span></div>
+          ) : null}
+          {note.partyTaxId ? (
+            <div className="kv">
+              <b>เลขประจำตัวผู้เสียภาษี:</b><span>{note.partyTaxId}</span>
+            </div>
+          ) : null}
+        </div>
+
+        <table className="doc">
+          <thead>
+            <tr>
+              <th style={{ width: 34 }}>ลำดับ</th>
+              <th style={{ width: 150 }}>เลขที่เอกสาร</th>
+              <th style={{ width: 106 }}>วันที่</th>
+              <th style={{ width: 112 }}>ครบกำหนด</th>
+              <th>รายละเอียด</th>
+              <th style={{ width: 110 }}>ยอดค้างชำระ</th>
+            </tr>
+          </thead>
+          <tbody>
+            {chunk.map((d, i) => (
+              <tr key={d.id}>
+                <td style={{ textAlign: 'center' }}>{start + i + 1}</td>
+                <td>{d.docNo}</td>
+                <td>{thDate(d.docDate)}</td>
+                <td>{thDate(d.dueDate)}</td>
+                <td>{KIND_SHORT[d.kind] ?? d.kind}</td>
+                <td style={{ textAlign: 'right' }}>{baht(d.outstanding)}</td>
+              </tr>
+            ))}
+            <tr className="fill" aria-hidden="true">
+              {Array.from({ length: 6 }, (_, j) => <td key={j} />)}
+            </tr>
+          </tbody>
+          {pi === pages.length - 1 ? (
+          <tfoot>
+            <tr>
+              <td colSpan={5} style={{ textAlign: 'right', background: '#EDEFF1' }}>
+                <b>รวมยอดที่ขอเก็บ ({docs.length} ฉบับ)</b>
+              </td>
+              <td style={{ textAlign: 'right', background: '#EDEFF1' }}>
+                <b>{baht(note.total)}</b>
+              </td>
+            </tr>
+          </tfoot>
+          ) : null}
+        </table>
+        {pi === pages.length - 1 ? (<>
+
+        <div style={{ fontSize: '0.875rem', marginTop: 6 }}>
+          จำนวนเงิน (ตัวอักษร) <b>{bahttext(note.total)}</b>
+        </div>
+
+        {/* ใบวางบิลคือใบที่ส่งไปให้แผนกการเงินของลูกค้าโอนเงิน
+            ขาดเลขบัญชีแล้วเขาต้องโทรกลับมาถาม */}
+        <BankLine shop={shop} />
+
+        {note.note ? (
+          <div className="box">
+            <h4>หมายเหตุ</h4>
+            <div style={{ fontSize: '0.875rem', whiteSpace: 'pre-wrap' }}>{note.note}</div>
+          </div>
+        ) : null}
+
+        <div className="box">
+          <div style={{ fontSize: '0.875rem', color: '#555', lineHeight: 1.7 }}>
+            เอกสารนี้เป็นใบวางบิลสำหรับแจ้งเก็บเงินเท่านั้น ไม่ใช่ใบกำกับภาษีและไม่ใช่ใบเสร็จรับเงิน
+            เมื่อชำระเงินแล้วทางร้านจะออกใบเสร็จรับเงินให้ตามปกติ
+          </div>
+        </div>
+
+        {signs}
+
+        <div className="brandfoot">
+          <span>จัดทำด้วยโปรแกรม DriveGoLight!</span>
+          <span>www.drivebizbegin.com</span>
+        </div>
+        </>) : (<>
+          {signs}
+          <div style={{ fontSize: '0.875rem', marginTop: 10, color: '#555', textAlign: 'right' }}>ต่อหน้าถัดไป → (หน้า {pi + 1}/{pages.length})</div>
+        </>)}
+      </div>
+      ); }); })}
+    </div>
+  );
+}
